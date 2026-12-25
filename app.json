@@ -16,7 +16,9 @@
 				"foregroundImage": "./assets/adaptive-icon.png",
 				"backgroundColor": "#06090f"
 			},
-			"permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
+			"allowBackup": false,
+			"permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
+			"blockedPermissions": ["android.permission.ACCESS_FINE_LOCATION"]
 		},
 		"web": {
 			"output": "single",
@@ -44,7 +46,17 @@
 					"enableRemoteNotifications": false
 				}
 			],
-			"expo-background-task"
+			"expo-background-task",
+			[
+				"expo-location",
+				{
+					"locationWhenInUsePermission": "SpaceBits uses your location to work out when the space station can be seen from where you are. It stays on your device.",
+					"locationAlwaysAndWhenInUsePermission": false,
+					"locationAlwaysPermission": false,
+					"locationFullAccuracyPermission": false,
+					"motionUsagePermission": false
+				}
+			]
 		],
 		"experiments": {
 			"typedRoutes": true,

@@ -1,6 +1,6 @@
 # SpaceBits mobile
 
-An Expo (React Native) app for [SpaceBits](https://www.spacebits.net): upcoming rocket launches with a countdown, near-Earth asteroids, and the people in space right now.
+An Expo (React Native) app for [SpaceBits](https://www.spacebits.net): upcoming rocket launches with a countdown, near-Earth asteroids, the people in space right now, and when the International Space Station passes over you.
 
 ## Run it
 
@@ -38,8 +38,27 @@ What to expect:
 - The app also says when the "Launch reminders" notification category has been turned off on Android.
 - Force stopping the app on Android cancels its alerts until it's next opened.
 - There are no reminders on the web.
+- The app's data is kept out of Android backup, so bells aren't restored to a new phone. (Some manufacturers' phone-to-phone transfer may copy it anyway.)
 
 Try them in a development build (`npx expo run:ios` or `npx expo run:android`). Expo Go can't run the background task, and doesn't use this app's Android permissions.
+
+## ISS pass alerts
+
+The ISS tab lists the passes of the space station that should be visible from one viewing place: when to look, where it appears, how high it gets and where it goes. Set the place from the device's location or by typing coordinates. One switch then sets an alert 10 minutes before each pass. As with launches, these are local notifications, and the app asks for permission when the switch is first turned on.
+
+The coordinates are kept only on the phone, out of Android backup (`android.allowBackup` is off) and out of iCloud backup, which the storage library skips by default. They are never sent anywhere: passes are calculated on the device, from a NASA trajectory that is the same for everyone. A pass is listed while the station is sunlit, at least 10° up, with the Sun at least 6° below the horizon. The calculation is the one the website uses, in `src/lib/iss/`.
+
+What to expect:
+
+- **Predictions only change when the app loads a newer trajectory.** NASA issues one every few days, and sooner after a manoeuvre. The app warns when the one it has is more than four days old.
+- The trajectory is about 600 KB, so it is loaded less often than the other feeds. The background task fetches it when the last download is over six hours old, and only while alerts are on. Background refresh is as best effort as it is for launches.
+- Alerts are set for the next 20 passes at most, because iOS holds 64 pending notifications and launch reminders need some. Opening the app, or a background refresh, tops them up.
+- Location is only read when you press the button, and a rough one is enough. Android is asked for approximate location alone.
+- Without exact alarms on Android, alerts may arrive late, and give the time rather than how long is left.
+- The app also says when the "ISS passes" notification category has been turned off on Android.
+- On the web the passes are listed, but there are no alerts.
+
+The calculation can take a few seconds, and the app stays usable meanwhile. In a development build, the console says how long each one took. Adding this feature added a native module, so development builds made before it need rebuilding.
 
 ## Check it
 
@@ -75,7 +94,9 @@ The app talks to `https://api.spacebits.net` with no setup. To point it elsewher
 | `src/components/` | Shared views                              |
 | `src/api/`        | Response types and feed loading           |
 | `src/lib/`        | Formatting, launch and reminder logic     |
+| `src/lib/iss/`    | ISS trajectory, passes and alert planning |
 | `src/reminders/`  | Saved bells, notifications and background |
+| `src/iss/`        | Saved place, passes and pass alerts       |
 | `__tests__/`      | Jest tests                                |
 
 Launch data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live).

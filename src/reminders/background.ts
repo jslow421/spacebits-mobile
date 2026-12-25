@@ -1,25 +1,52 @@
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 
-import { launchesFeed } from "@/api/feeds";
+import { issFeed, launchesFeed } from "@/api/feeds";
+import { getIssState, loadIss, refetchAfter, syncPassAlerts, updateForecast } from "@/iss/store";
 
 import { remindersSupported } from "./notifications";
 import { getReminderState, loadReminders, syncReminders } from "./store";
 
 export const backgroundTaskName = "spacebits.launch-reminders";
 
-/** Picks up schedule changes while the app is closed. */
+async function refreshLaunches(): Promise<boolean> {
+	await loadReminders();
+	if (!getReminderState().followed.length) return true;
+	await launchesFeed.refresh();
+	if (launchesFeed.getState().failed) return false;
+	return syncReminders();
+}
+
+async function refreshPasses(): Promise<boolean> {
+	await loadIss();
+	const { alertsOn, place, forecast } = getIssState();
+	if (!alertsOn || !place) return true;
+	let fetched = true;
+	// The trajectory is large, so it is only downloaded again once the last one has aged.
+	if (!forecast || Date.now() - forecast.loadedAt > refetchAfter) {
+		await issFeed.refresh();
+		fetched = !issFeed.getState().failed;
+	}
+	// The saved passes still get their alerts topped up when the download fails.
+	const calculated = await updateForecast();
+	const synced = await syncPassAlerts();
+	return fetched && calculated && synced;
+}
+
+/** Picks up schedule and trajectory changes while the app is closed. */
 export async function refreshInBackground(): Promise<BackgroundTask.BackgroundTaskResult> {
 	const { Success, Failed } = BackgroundTask.BackgroundTaskResult;
+	// Side by side, so that a failure or a slow server on one side doesn't hold up the other.
+	const results = await Promise.all([attempt(refreshLaunches), attempt(refreshPasses)]);
+	return results.every(Boolean) ? Success : Failed;
+}
+
+async function attempt(refresh: () => Promise<boolean>): Promise<boolean> {
 	try {
-		await loadReminders();
-		if (!getReminderState().followed.length) return Success;
-		await launchesFeed.refresh();
-		if (launchesFeed.getState().failed) return Failed;
-		return (await syncReminders()) ? Success : Failed;
+		return await refresh();
 	} catch (error) {
 		if (__DEV__) console.warn(error);
-		return Failed;
+		return false;
 	}
 }
 

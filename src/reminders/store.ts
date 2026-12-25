@@ -14,6 +14,7 @@ import {
 } from "@/lib/reminders";
 
 import {
+	attempt,
 	cancelAlert,
 	ensureChannel,
 	getPending,
@@ -153,17 +154,6 @@ function summarize(held: HeldAlert[], followed: Followed[]): ReminderState["aler
 				.sort((a, b) => a.fireAt - b.fireAt),
 		]),
 	);
-}
-
-/** One refused notification shouldn't stop the rest. */
-async function attempt(action: () => Promise<unknown>): Promise<boolean> {
-	try {
-		await action();
-		return true;
-	} catch (error) {
-		if (__DEV__) console.warn(error);
-		return false;
-	}
 }
 
 async function reconcile() {
