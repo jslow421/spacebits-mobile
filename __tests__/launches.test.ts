@@ -1,0 +1,97 @@
+import {
+	countdown,
+	hasPassed,
+	launchDescriptions,
+	launchSite,
+	launchSubtitle,
+	launchTitle,
+	nextLaunch,
+	parseTime,
+} from "@/lib/launches";
+
+import { makeLaunch } from "./helpers/fixtures";
+
+const now = Date.parse("2027-01-01T00:00:00Z");
+
+describe("parseTime", () => {
+	it("accepts exact, zoned times", () => {
+		expect(parseTime("2027-01-01T00:00Z")).toBe(now);
+		expect(parseTime("2027-01-01T01:00:00+01:00")).toBe(now);
+		expect(parseTime("2026-12-31T19:00:00-0500")).toBe(now);
+	});
+
+	it.each([null, undefined, "", "2027-01-01", "2027-01-01T00:00:00", "Q1 2027", "2027-13-01T00:00Z"])(
+		"rejects %p",
+		(value) => expect(parseTime(value)).toBeUndefined(),
+	);
+});
+
+describe("launch text", () => {
+	it("uses the name, falling back to the provider when it is missing or TBD", () => {
+		expect(launchTitle(makeLaunch({ name: " Crew-12 " }))).toBe("Crew-12");
+		expect(launchTitle(makeLaunch({ name: "TBD" }))).toBe("SpaceX mission");
+		expect(launchTitle(makeLaunch({ name: null, provider: null }))).toBe("Mission TBD");
+	});
+
+	it("joins the vehicle and provider", () => {
+		expect(launchSubtitle(makeLaunch())).toBe("Falcon 9 · SpaceX");
+		expect(launchSubtitle(makeLaunch({ vehicle: null, provider: null }))).toBe("Vehicle TBD");
+	});
+
+	it("joins the parts of the launch site that exist", () => {
+		expect(launchSite(makeLaunch())).toBe("SLC-40, Cape Canaveral SFS, Florida, USA");
+		expect(launchSite(makeLaunch({ pad: null }))).toBeUndefined();
+	});
+
+	it("removes blank and repeated descriptions", () => {
+		const launch = makeLaunch({
+			launch_description: "Same text.",
+			mission_description: " Same text. ",
+			missions: [
+				{ id: 1, name: null, description: "Other text." },
+				{ id: 2, name: null, description: "  " },
+			],
+		});
+		expect(launchDescriptions(launch)).toEqual(["Same text.", "Other text."]);
+	});
+});
+
+describe("nextLaunch", () => {
+	const at = (iso: string) => String(Date.parse(iso) / 1000);
+	const passed = makeLaunch({ id: 1, t0: "2026-12-31T00:00Z", sort_date: at("2026-12-31T00:00Z") });
+	const undated = makeLaunch({ id: 2 });
+	const later = makeLaunch({ id: 3, t0: "2027-02-01T00:00Z", sort_date: at("2027-02-01T00:00Z") });
+	const windowOnly = makeLaunch({ id: 4, win_open: "2027-01-02T00:00Z", sort_date: at("2027-01-02T00:00Z") });
+
+	it("picks the earliest by sort date, with or without an exact liftoff", () => {
+		expect(nextLaunch([passed, undated, later, windowOnly], now)).toBe(windowOnly);
+	});
+
+	it("keeps feed order when sort dates are missing", () => {
+		const first = makeLaunch({ id: 5 });
+		expect(nextLaunch([passed, first, undated], now)).toBe(first);
+		expect(nextLaunch([passed], now)).toBeUndefined();
+	});
+
+	it("treats a launch as passed from its liftoff time", () => {
+		expect(hasPassed(makeLaunch({ t0: "2027-01-01T00:00Z" }), now)).toBe(true);
+		expect(hasPassed(undated, now)).toBe(false);
+	});
+
+	it("uses the window close when there is no liftoff time", () => {
+		expect(hasPassed(makeLaunch({ win_close: "2027-01-01T00:00Z" }), now)).toBe(true);
+		expect(hasPassed(makeLaunch({ win_close: "2027-01-01T01:00Z" }), now)).toBe(false);
+		expect(hasPassed(makeLaunch({ t0: "2027-01-02T00:00Z", win_close: "2026-12-31T00:00Z" }), now)).toBe(false);
+	});
+});
+
+describe("countdown", () => {
+	it("splits the time left into units", () => {
+		const until = now + ((2 * 86_400 + 3 * 3600 + 4 * 60 + 5) * 1000 - 500);
+		expect(countdown(until, now)).toEqual({ days: 2, hours: 3, minutes: 4, seconds: 5 });
+	});
+
+	it("never goes below zero", () => {
+		expect(countdown(now - 5000, now)).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+	});
+});

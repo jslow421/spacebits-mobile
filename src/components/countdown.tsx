@@ -1,0 +1,43 @@
+import { StyleSheet, Text, View } from "react-native";
+
+import { countdown } from "@/lib/launches";
+import { colors } from "@/theme";
+
+const units = ["days", "hours", "minutes", "seconds"] as const;
+
+export function CountdownTimer({ until, now }: { until: number; now: number }) {
+	const left = countdown(until, now);
+	return (
+		<View
+			accessible
+			accessibilityRole="timer"
+			accessibilityLabel={`Launches in ${left.days} days, ${left.hours} hours and ${left.minutes} minutes`}
+			style={styles.row}
+		>
+			{units.map((unit) => (
+				<View key={unit} style={styles.unit}>
+					<Text style={styles.value} maxFontSizeMultiplier={1.3}>
+						{String(left[unit]).padStart(2, "0")}
+					</Text>
+					<Text style={styles.label} maxFontSizeMultiplier={1.2} numberOfLines={1}>
+						{unit}
+					</Text>
+				</View>
+			))}
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	row: { flexDirection: "row", gap: 8 },
+	unit: {
+		flex: 1,
+		alignItems: "center",
+		paddingVertical: 10,
+		borderRadius: 12,
+		borderCurve: "continuous",
+		backgroundColor: "rgba(83, 234, 253, 0.08)",
+	},
+	value: { color: colors.text, fontSize: 28, fontWeight: "600", fontVariant: ["tabular-nums"] },
+	label: { color: colors.muted, fontSize: 12 },
+});

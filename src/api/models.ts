@@ -1,0 +1,51 @@
+// The parts of the SpaceBits-services responses that the app reads.
+
+export interface Place {
+	name: string | null;
+	country: string | null;
+	state_name?: string | null;
+}
+
+export interface Launch {
+	id: number;
+	name: string | null;
+	provider: { name: string | null } | null;
+	vehicle: { name: string | null } | null;
+	pad: { name: string | null; location: Place | null } | null;
+	missions: { id: number; name: string | null; description: string | null }[] | null;
+	launch_description: string | null;
+	mission_description: string | null;
+	/** Exact liftoff time. Null until the provider commits to one. */
+	t0: string | null;
+	win_open: string | null;
+	win_close: string | null;
+	/** Unix time in seconds that orders the schedule, set even when the exact time isn't known. */
+	sort_date: string | null;
+	/** Date for display, which can be vague, such as "Jan" or "Q1 2027". */
+	date_str: string | null;
+	weather_condition: string | null;
+	weather_temp: number | null;
+	weather_wind_mph: number | null;
+}
+
+export interface LaunchesResponse {
+	launches: { result: Launch[] };
+}
+
+export interface NearEarthObject {
+	id?: string;
+	name?: string;
+	is_potentially_hazardous_asteroid?: boolean;
+	estimated_diameter?: {
+		miles?: { estimated_diameter_min?: number; estimated_diameter_max?: number };
+	};
+	close_approach_data?: { orbiting_body?: string; miss_distance?: { miles?: string } }[];
+}
+
+export interface NeoResponse {
+	data: { near_earth_objects: NearEarthObject[] };
+}
+
+export interface PeopleResponse {
+	people: { name: string; craft: string }[];
+}
