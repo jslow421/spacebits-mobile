@@ -1,0 +1,70 @@
+import type { Launch } from "@/api/models";
+
+/** Parses a time only if it is exact and zoned. A bare date can't drive a countdown. */
+export function parseTime(value: string | null | undefined): number | undefined {
+	if (!value || !/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return undefined;
+	const timestamp = Date.parse(value);
+	return Number.isFinite(timestamp) ? timestamp : undefined;
+}
+
+/** When the launch window opens, for a launch that has no exact liftoff time yet. */
+export function windowOpening(launch: Launch): number | undefined {
+	return parseTime(launch.t0) === undefined ? parseTime(launch.win_open) : undefined;
+}
+
+export function launchTitle(launch: Launch): string {
+	const name = launch.name?.trim();
+	if (name && name.toUpperCase() !== "TBD") return name;
+	const provider = launch.provider?.name?.trim();
+	return provider ? `${provider} mission` : "Mission TBD";
+}
+
+export function launchSubtitle(launch: Launch): string {
+	return [launch.vehicle?.name, launch.provider?.name].filter(Boolean).join(" · ") || "Vehicle TBD";
+}
+
+export function launchSite(launch: Launch): string | undefined {
+	const { name, location } = launch.pad ?? {};
+	return [name, location?.name, location?.state_name, location?.country].filter(Boolean).join(", ") || undefined;
+}
+
+export function launchDescriptions(launch: Launch): string[] {
+	const texts = [
+		launch.launch_description,
+		launch.mission_description,
+		...(launch.missions ?? []).map((mission) => mission.description),
+	];
+	return [...new Set(texts.map((text) => text?.trim()).filter((text): text is string => Boolean(text)))];
+}
+
+export function hasPassed(launch: Launch, now: number): boolean {
+	// Without a liftoff time, a launch can still happen until its window closes.
+	const time = parseTime(launch.t0 || launch.win_close);
+	return time !== undefined && time <= now;
+}
+
+/** Picks the launch to feature: the earliest by sort date still to come, or else the first in the feed. */
+export function nextLaunch(launches: Launch[], now: number): Launch | undefined {
+	const upcoming = launches.filter((launch) => !hasPassed(launch, now));
+	const dated = upcoming
+		.filter((launch) => launch.sort_date)
+		.sort((a, b) => Number(a.sort_date) - Number(b.sort_date));
+	return dated[0] ?? upcoming[0];
+}
+
+export interface Countdown {
+	days: number;
+	hours: number;
+	minutes: number;
+	seconds: number;
+}
+
+export function countdown(until: number, now: number): Countdown {
+	const total = Math.max(0, Math.ceil((until - now) / 1000));
+	return {
+		days: Math.floor(total / 86_400),
+		hours: Math.floor(total / 3600) % 24,
+		minutes: Math.floor(total / 60) % 60,
+		seconds: total % 60,
+	};
+}
