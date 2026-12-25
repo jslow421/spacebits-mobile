@@ -1,6 +1,6 @@
 // In its own file so that the app starts with no trajectory loaded, as it does on a phone.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { act, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { issFeed } from "@/api/feeds";
 import { restartIss } from "@/iss/store";
@@ -91,4 +91,50 @@ it("shows saved passes without the trajectory, and warns that theirs is old", as
 	expect(await screen.findAllByText("Disappears")).toHaveLength(2);
 	expect(screen.getByText(/^Older NASA trajectory, 8 days old/)).toBeOnTheScreen();
 	expect(await screen.findByText("Couldn’t refresh the ISS trajectory. Showing the last update.")).toBeOnTheScreen();
+});
+
+/** As a tapped alert opens it. */
+const openGuide = () =>
+	renderRouter("./src/app", { initialUrl: `/iss/guide?start=${Math.round(passes[1].start.time)}` });
+
+it("has the guide calculate the passes when none are saved", async () => {
+	server = async () => jsonResponse(feed);
+	await save();
+
+	await openGuide();
+
+	expect(await screen.findByLabelText("Calculating passes")).toBeOnTheScreen();
+	expect(await screen.findByText(/^Appears in/, {}, patience)).toBeOnTheScreen();
+});
+
+it("says in the guide when there is neither a trajectory nor a saved pass, and can try again", async () => {
+	offline();
+	const refresh = jest.spyOn(issFeed, "refresh").mockResolvedValue();
+	await save();
+
+	await openGuide();
+	await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+	expect(screen.getByText("The ISS trajectory is unavailable right now.")).toBeOnTheScreen();
+	expect(refresh).toHaveBeenCalled();
+});
+
+it("guides by the saved pass without the trajectory", async () => {
+	offline();
+	await save(utcMillis(feed.sourceGeneratedAtUtc));
+
+	await openGuide();
+
+	expect(await screen.findByText("Where it appears")).toBeOnTheScreen();
+	expect(screen.queryByText(/^Older NASA trajectory/)).not.toBeOnTheScreen();
+});
+
+it("warns in the guide, as the list does, that the trajectory is old", async () => {
+	offline();
+	await save(utcMillis(feed.sourceGeneratedAtUtc) - 9 * 24 * hour);
+
+	await openGuide();
+
+	expect(await screen.findByText("Where it appears")).toBeOnTheScreen();
+	expect(screen.getByText(/^Older NASA trajectory, 8 days old/)).toBeOnTheScreen();
 });

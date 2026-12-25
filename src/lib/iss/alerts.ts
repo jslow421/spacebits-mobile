@@ -12,7 +12,7 @@ const identifierPrefix = "iss-pass:";
 /** A date this close can pass before the system accepts it. */
 const leadTime = 5_000;
 /** A newer trajectory shifts a pass by less than this. Separate passes are at least an orbit apart. */
-const samePassWithin = 5 * minute;
+export const samePassWithin = 5 * minute;
 
 export interface PassAlert {
 	identifier: string;
@@ -24,6 +24,8 @@ export interface PassAlert {
 }
 
 export const isPassAlert = (identifier: string) => identifier.startsWith(identifierPrefix);
+/** When the pass that an alert is for starts. */
+export const alertPassStart = (identifier: string) => Number(identifier.slice(identifierPrefix.length));
 
 export function passAlert({ start, peak, end }: VisiblePass, exact: boolean): PassAlert {
 	// The search works in fractions of a millisecond, which a notification has no use for.

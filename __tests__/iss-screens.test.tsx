@@ -253,7 +253,7 @@ describe("coming back to the app", () => {
 	});
 });
 
-it("opens the ISS tab from a tapped pass alert", async () => {
+it("opens the guide from a tapped pass alert", async () => {
 	const router = await renderRouter("./src/app", { initialUrl: "/people" });
 	await waitFor(() => expect(system.listeners.size).toBe(1));
 	const response = {
@@ -263,6 +263,7 @@ it("opens the ISS tab from a tapped pass alert", async () => {
 
 	await act(() => system.listeners.forEach((listener) => listener(response)));
 
-	expect(router.getPathname()).toBe("/iss");
+	expect(router.getPathname()).toBe("/iss/guide");
+	expect(router.getSearchParams()).toMatchObject({ start: "1" });
 	expect(notifications.clearLastNotificationResponse).toHaveBeenCalled();
 });

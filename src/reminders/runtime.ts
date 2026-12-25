@@ -6,7 +6,7 @@ import { AppState } from "react-native";
 import { launchesFeed } from "@/api/feeds";
 import { usePassSync } from "@/iss/runtime";
 import { useIssState } from "@/iss/store";
-import { isPassAlert } from "@/lib/iss/alerts";
+import { alertPassStart, isPassAlert } from "@/lib/iss/alerts";
 
 import { setBackgroundRefresh } from "./background";
 import { remindersSupported } from "./notifications";
@@ -67,8 +67,12 @@ function open(router: ReturnType<typeof useRouter>, response: Notifications.Noti
 	opened = tap;
 	// The system remembers the last tap, and would otherwise report it again on the next start.
 	Notifications.clearLastNotificationResponse();
-	if (isPass) router.navigate("/iss");
-	else router.navigate({ pathname: "/launches/[id]", params: { id: id as number } }, { withAnchor: true });
+	if (isPass) {
+		const start = alertPassStart(request.identifier);
+		router.navigate({ pathname: "/iss/guide", params: { start } }, { withAnchor: true });
+	} else {
+		router.navigate({ pathname: "/launches/[id]", params: { id: id as number } }, { withAnchor: true });
+	}
 }
 
 /** Opens what a tapped alert is about, whether or not the app was running. */
