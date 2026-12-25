@@ -14,3 +14,5 @@ jest.mock("expo-location", () => ({
 	requestForegroundPermissionsAsync: jest.fn(async () => ({ status: "granted", canAskAgain: true })),
 	getCurrentPositionAsync: jest.fn(async () => ({ coords: { latitude: 41.87812, longitude: -87.62979 } })),
 }));
+jest.mock("expo-sensors", () => require("./sensors-mock"));
+jest.mock("expo-keep-awake", () => require("./sensors-mock"));

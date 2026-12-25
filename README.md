@@ -60,6 +60,21 @@ What to expect:
 
 The calculation can take a few seconds, and the app stays usable meanwhile. In a development build, the console says how long each one took. Adding this feature added a native module, so development builds made before it need rebuilding.
 
+## Pointing guide
+
+“Point me there” on a pass, or a tap on its alert, opens a guide to finding the station in the sky. Point the top edge of the phone at the sky like a TV remote: an arrow says which way to turn and tilt until it's on target. It leads to where the station will appear, then follows the station across. The same directions are always written out: compass direction, height above the horizon and where it heads next. It's a guide, not a camera view.
+
+What to expect:
+
+- **Phone compasses can be off**, by a few degrees or a lot near metal and magnets. Moving the phone in a figure eight helps, and the app warns when the magnetic field is far from the Earth's.
+- The phone works out its direction from the accelerometer and magnetometer, which need no permission. The compass is corrected to true north for the viewing place with the World Magnetic Model 2025, which holds until 2030.
+- The live position comes from the NASA trajectory. Without one, the guide points at where the pass peaks and then where it ends, and says that it's approximate.
+- While the guide is open, the screen is kept awake from 10 minutes before the pass until it's over.
+- **The arrow is for phones held upright**, with the screen facing you or up. The sensors are fixed to the hardware, so there's no arrow on a tablet or other large screen, or while the window is wider than it is tall.
+- Wherever there's no arrow, including the web and devices without a compass, the written directions are still there.
+
+This added native modules (`expo-sensors` and `expo-keep-awake`), so development builds made before it need rebuilding.
+
 ## Check it
 
 ```sh
@@ -94,7 +109,7 @@ The app talks to `https://api.spacebits.net` with no setup. To point it elsewher
 | `src/components/` | Shared views                              |
 | `src/api/`        | Response types and feed loading           |
 | `src/lib/`        | Formatting, launch and reminder logic     |
-| `src/lib/iss/`    | ISS trajectory, passes and alert planning |
+| `src/lib/iss/`    | ISS trajectory, passes, alerts, pointing  |
 | `src/reminders/`  | Saved bells, notifications and background |
 | `src/iss/`        | Saved place, passes and pass alerts       |
 | `__tests__/`      | Jest tests                                |

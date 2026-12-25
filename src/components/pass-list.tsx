@@ -1,36 +1,55 @@
+import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { IssState } from "@/iss/store";
 import { formatDayAndTime } from "@/lib/format";
-import { compass, formatAge, formatDuration, formatLocalTime, isOlderTrajectory, nasaSightings } from "@/lib/iss/feed";
+import {
+	compass,
+	formatDuration,
+	formatLocalTime,
+	isOlderTrajectory,
+	nasaSightings,
+	olderTrajectoryWarning,
+} from "@/lib/iss/feed";
 import { minimumElevation, twilightElevation, type PassPoint, type VisiblePass } from "@/lib/iss/passes";
 import { colors } from "@/theme";
 
 const direction = ({ azimuth, elevation }: PassPoint) => `${compass(azimuth)} at ${Math.round(elevation)}°`;
 
 function Pass({ pass, isUnderWay }: { pass: VisiblePass; isUnderWay: boolean }) {
+	const router = useRouter();
 	const { start, peak, end, limitedByCoverage } = pass;
 	return (
-		<View accessible style={styles.card}>
-			<Text style={styles.title}>{formatLocalTime(start.time)}</Text>
-			<View style={styles.summary}>
-				<Text style={styles.duration}>{formatDuration(end.time - start.time)}</Text>
-				{isUnderWay && <Text style={styles.live}>In progress</Text>}
-			</View>
-			{[
-				["Appears", start],
-				["Peak", peak],
-				["Disappears", end],
-			].map(([label, point]) => (
-				<View key={label as string} style={styles.point}>
-					<Text style={styles.text}>{label as string}</Text>
-					<Text style={styles.value}>{direction(point as PassPoint)}</Text>
+		<View style={styles.card}>
+			{/* Read as one by screen readers. The button stays outside, so that it can be reached on its own. */}
+			<View accessible style={styles.details}>
+				<Text style={styles.title}>{formatLocalTime(start.time)}</Text>
+				<View style={styles.summary}>
+					<Text style={styles.duration}>{formatDuration(end.time - start.time)}</Text>
+					{isUnderWay && <Text style={styles.live}>In progress</Text>}
 				</View>
-			))}
-			{limitedByCoverage && (
-				<Text style={styles.warning}>Part of the pass falls outside trajectory coverage.</Text>
-			)}
+				{[
+					["Appears", start],
+					["Peak", peak],
+					["Disappears", end],
+				].map(([label, point]) => (
+					<View key={label as string} style={styles.point}>
+						<Text style={styles.text}>{label as string}</Text>
+						<Text style={styles.value}>{direction(point as PassPoint)}</Text>
+					</View>
+				))}
+				{limitedByCoverage && (
+					<Text style={styles.warning}>Part of the pass falls outside trajectory coverage.</Text>
+				)}
+			</View>
+			<Pressable
+				accessibilityRole="button"
+				onPress={() => router.push({ pathname: "/iss/guide", params: { start: Math.round(start.time) } })}
+				style={({ pressed }) => [styles.guide, pressed && styles.pressed]}
+			>
+				<Text style={styles.guideText}>Point me there</Text>
+			</Pressable>
 		</View>
 	);
 }
@@ -61,9 +80,7 @@ export function PassList({ state, now }: { state: IssState; now: number }) {
 				Visible passes
 			</Text>
 			{isCovered && isOlderTrajectory(generatedAt, now) && (
-				<Text style={styles.warning}>
-					Older NASA trajectory, {formatAge(now - generatedAt)}. Times and directions may have changed.
-				</Text>
+				<Text style={styles.warning}>{olderTrajectoryWarning(generatedAt, now)}</Text>
 			)}
 			{isCalculating && <Text style={styles.text}>Updating the passes…</Text>}
 			{failed && (
@@ -104,13 +121,24 @@ export function PassList({ state, now }: { state: IssState; now: number }) {
 const styles = StyleSheet.create({
 	card: {
 		padding: 16,
-		gap: 6,
+		gap: 10,
 		borderRadius: 20,
 		borderCurve: "continuous",
 		borderWidth: StyleSheet.hairlineWidth,
 		borderColor: colors.border,
 		backgroundColor: colors.surface,
 	},
+	details: { gap: 6 },
+	guide: {
+		minHeight: 44,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 12,
+		borderCurve: "continuous",
+		backgroundColor: "rgba(83, 234, 253, 0.12)",
+	},
+	guideText: { color: colors.accent, fontSize: 15, fontWeight: "600" },
+	pressed: { opacity: 0.6 },
 	loading: { gap: 8, alignItems: "center", marginTop: 24 },
 	heading: { color: colors.text, fontSize: 22, fontWeight: "700" },
 	title: { color: colors.text, fontSize: 17, fontWeight: "600" },

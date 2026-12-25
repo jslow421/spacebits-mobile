@@ -129,6 +129,9 @@ export function segmentAt(segments: readonly TimedSegment[], time: number): Time
 /** Whether NASA issued the trajectory long enough ago that a manoeuvre since could have moved the station. */
 export const isOlderTrajectory = (generatedAt: number, now: number) => now - generatedAt > 4 * day;
 
+export const olderTrajectoryWarning = (generatedAt: number, now: number) =>
+	`Older NASA trajectory, ${formatAge(now - generatedAt)}. Times and directions may have changed.`;
+
 export function formatDuration(milliseconds: number) {
 	const seconds = Math.max(1, Math.round(milliseconds / 1000));
 	const minutes = Math.floor(seconds / 60);
