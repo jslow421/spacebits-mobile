@@ -20,6 +20,27 @@ npx expo run:ios
 npx expo run:android
 ```
 
+## Launch reminders
+
+Each launch has a bell. Turning it on sets alerts 24 hours, 1 hour and 10 minutes before liftoff. When there's no exact liftoff time yet, they count back from the opening of the launch window, and say so. They are local notifications: there is no push server and no account. The app asks for permission the first time a bell is turned on.
+
+The app brings the scheduled alerts up to date each time it loads the schedule, when it returns to the foreground, and from a background task.
+
+What to expect:
+
+- **A change in the schedule is only noticed when the app loads it.** Background refresh is best effort: the system decides when it runs, often hours apart on iOS, and not at all on the iOS simulator or after the app is swiped away there. Until a refresh, alerts fire at the old time.
+- A launch without any exact time keeps its bell on, and gets alerts once a time is announced.
+- The feed only holds the next five launches. Followed launches that aren't in it are listed under the schedule, where they can be turned off, unless their time has passed.
+    - If the schedule already reaches past a missing launch's time, it was moved or pulled, so its alerts are cancelled. They're set again if it's listed with a new time.
+    - If a missing launch is later than everything listed, its alerts stay at the last time listed. A change to that time can't be seen until it's listed again.
+- A followed launch is forgotten four weeks after its time. One that was moved, or never had a time, is forgotten after three months out of the feed.
+- Android 14 and later don't allow exact alarms until the person turns them on, so alerts may arrive late. The app says so and links to the setting, and such alerts give the time rather than how long is left.
+- The app also says when the "Launch reminders" notification category has been turned off on Android.
+- Force stopping the app on Android cancels its alerts until it's next opened.
+- There are no reminders on the web.
+
+Try them in a development build (`npx expo run:ios` or `npx expo run:android`). Expo Go can't run the background task, and doesn't use this app's Android permissions.
+
 ## Check it
 
 ```sh
@@ -47,12 +68,14 @@ The app talks to `https://api.spacebits.net` with no setup. To point it elsewher
 
 ## Layout
 
-| Path              | Contents                             |
-| ----------------- | ------------------------------------ |
-| `src/app/`        | Screens and navigation (expo-router) |
-| `src/components/` | Shared views                         |
-| `src/api/`        | Response types and feed loading      |
-| `src/lib/`        | Formatting and launch logic          |
-| `__tests__/`      | Jest tests                           |
+| Path              | Contents                                  |
+| ----------------- | ----------------------------------------- |
+| `index.ts`        | Entry point: the router and the task      |
+| `src/app/`        | Screens and navigation (expo-router)      |
+| `src/components/` | Shared views                              |
+| `src/api/`        | Response types and feed loading           |
+| `src/lib/`        | Formatting, launch and reminder logic     |
+| `src/reminders/`  | Saved bells, notifications and background |
+| `__tests__/`      | Jest tests                                |
 
 Launch data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live).

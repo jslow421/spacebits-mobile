@@ -2,6 +2,7 @@ import { DarkTheme, ThemeProvider } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { StatusBar } from "expo-status-bar";
 
+import { useReminderRuntime } from "@/reminders/runtime";
 import { colors } from "@/theme";
 
 const theme = {
@@ -17,6 +18,8 @@ const theme = {
 };
 
 export default function RootLayout() {
+	useReminderRuntime();
+
 	return (
 		<ThemeProvider value={theme}>
 			<StatusBar style="light" />
