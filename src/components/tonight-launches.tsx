@@ -7,7 +7,7 @@ import { useFeed } from "@/api/feed";
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
 import { formatDayAndTime, launchWhen } from "@/lib/format";
-import { launchesBefore, launchSubtitle, launchTitle, nextLaunch } from "@/lib/launches";
+import { isStale, launchesBefore, launchSubtitle, launchTitle, nextLaunch } from "@/lib/launches";
 import type { Night } from "@/lib/night";
 import { rocketImage } from "@/lib/rocket-image";
 import { colors } from "@/theme";
@@ -37,7 +37,8 @@ function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
 
 function Schedule({ launches, now, night }: { launches: Launch[]; now: number; night: Night }) {
 	const soon = launchesBefore(launches, night.end, now);
-	const later = soon.length ? undefined : nextLaunch(launches, now);
+	const current = launches.filter((launch) => !isStale(launch, now));
+	const later = soon.length ? undefined : nextLaunch(current, now);
 	const shown = later ? [later] : soon;
 	return (
 		<>

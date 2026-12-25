@@ -16,25 +16,22 @@ import {
 import { colors } from "@/theme";
 
 import { FeedContent } from "./feed-screen";
-import { TonightSection, tonightStyles } from "./tonight-section";
+import { howToRefresh, TonightSection, tonightStyles } from "./tonight-section";
 
 const source = "https://www.swpc.noaa.gov/products/3-day-geomagnetic-forecast";
 
 function Outlook({ geomagnetic, now, night }: { geomagnetic: Geomagnetic; now: number; night: Night }) {
-	const { windows, peak, coverage } = getNightOutlook(geomagnetic, night);
-	if (!peak) return <Text style={tonightStyles.text}>NOAA’s forecast doesn’t cover tonight.</Text>;
+	// Once the night is under way, only what is left of it counts: a period that has ended can't still be forecast.
+	const isUnderWay = now > night.start;
+	const { peak, coverage } = getNightOutlook(geomagnetic, { start: Math.max(night.start, now), end: night.end });
+	const span = isUnderWay ? "the rest of tonight" : "tonight";
+	if (!peak) return <Text style={tonightStyles.text}>NOAA’s forecast doesn’t cover {span}.</Text>;
 
-	// Once the night is under way, the hours gone by are observations, not a forecast.
-	const restIsCovered = windows.every(({ period, end }) => period || end <= now);
 	const start = Date.parse(peak.startsAtUtc);
 	return (
 		<View style={tonightStyles.card} accessible>
 			<Text style={tonightStyles.eyebrow}>
-				{coverage === "full"
-					? "Peak tonight"
-					: restIsCovered
-						? "Peak for the rest of tonight"
-						: "Peak in the hours forecast"}
+				{coverage === "full" ? `Peak ${isUnderWay ? "for " : ""}${span}` : "Peak in the hours forecast"}
 			</Text>
 			<View style={styles.reading}>
 				<Text style={styles.kp}>Kp {formatKp(peak.kp)}</Text>
@@ -45,8 +42,12 @@ function Outlook({ geomagnetic, now, night }: { geomagnetic: Geomagnetic; now: n
 				{kpKindLabels[peak.kind]} for {formatDayAndTime(start)} to{" "}
 				{formatDayAndTime(start + geomagnetic.periodHours * 60 * 60_000)}
 			</Text>
-			{coverage === "partial" && !restIsCovered && (
-				<Text style={tonightStyles.warning}>The forecast covers only part of the night.</Text>
+			{coverage === "partial" && (
+				<Text style={tonightStyles.warning}>
+					{isUnderWay
+						? "The forecast doesn’t cover all of the rest of tonight."
+						: "The forecast covers only part of the night."}
+				</Text>
 			)}
 		</View>
 	);
@@ -67,7 +68,7 @@ export function TonightAurora({ now, night }: { now: number; night: Night }) {
 							) : (
 								<Text style={tonightStyles.text}>
 									{geomagnetic
-										? "The last geomagnetic forecast has expired. Pull down to check for a newer one."
+										? `The last geomagnetic forecast has expired. ${howToRefresh()} to check for a newer one.`
 										: "NOAA’s geomagnetic forecast is unavailable right now."}
 								</Text>
 							)}

@@ -9,6 +9,7 @@ import {
 	nextLaunch,
 	parseTime,
 	launchesBefore,
+	isStale,
 } from "@/lib/launches";
 
 import { makeLaunch } from "./helpers/fixtures";
@@ -110,6 +111,15 @@ describe("launchesBefore", () => {
 				makeLaunch({ name: "Long open", win_open: "2026-12-30T20:00Z" }),
 			]),
 		).toEqual([]);
+	});
+
+	it("counts a window with no closing time as over a day after it opened", () => {
+		const stale = makeLaunch({ win_open: "2026-12-30T20:00Z" });
+
+		expect(isStale(stale, now)).toBe(true);
+		expect(isStale(makeLaunch({ win_open: "2026-12-31T20:00Z" }), now)).toBe(false);
+		expect(isStale(makeLaunch({ win_open: "2026-12-30T20:00Z", win_close: "2027-01-02T00:00Z" }), now)).toBe(false);
+		expect(isStale(makeLaunch({ date_str: "Q1 2027" }), now)).toBe(false);
 	});
 
 	it("doesn't make a time out of a date", () => {

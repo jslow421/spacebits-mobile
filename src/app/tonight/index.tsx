@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { issFeed, launchesFeed, neoFeed, spaceWeatherFeed } from "@/api/feeds";
 import { RefreshScreen } from "@/components/refresh-screen";
@@ -24,6 +24,29 @@ async function refreshPasses() {
 const refresh = () =>
 	Promise.all([attempt(refreshPasses), spaceWeatherFeed.refresh(), launchesFeed.refresh(), neoFeed.refresh()]);
 
+/** For browsers, where pulling down does nothing. */
+function RefreshButton() {
+	const [isRefreshing, setIsRefreshing] = useState(false);
+
+	async function press() {
+		setIsRefreshing(true);
+		await refresh();
+		setIsRefreshing(false);
+	}
+
+	return (
+		<Pressable
+			accessibilityRole="button"
+			disabled={isRefreshing}
+			onPress={() => void press()}
+			hitSlop={12}
+			style={({ pressed }) => (pressed || isRefreshing) && styles.dimmed}
+		>
+			<Text style={styles.refresh}>{isRefreshing ? "Refreshing…" : "Refresh"}</Text>
+		</Pressable>
+	);
+}
+
 export default function TonightScreen() {
 	const isFocused = useIsFocused();
 	const [wasShown, setWasShown] = useState(isFocused);
@@ -37,9 +60,12 @@ export default function TonightScreen() {
 
 	return (
 		<RefreshScreen onRefresh={refresh}>
-			<Text style={styles.night}>
-				Tonight is {formatDayAndTime(night.start)} to {formatDayAndTime(night.end)}.
-			</Text>
+			<View style={styles.top}>
+				<Text style={styles.night}>
+					Tonight is {formatDayAndTime(night.start)} to {formatDayAndTime(night.end)}.
+				</Text>
+				{Platform.OS === "web" && <RefreshButton />}
+			</View>
 			<TonightPass now={now} night={night} />
 			<TonightAurora now={now} night={night} />
 			<TonightLaunches now={now} night={night} />
@@ -49,5 +75,8 @@ export default function TonightScreen() {
 }
 
 const styles = StyleSheet.create({
-	night: { color: colors.muted, fontSize: 15, lineHeight: 21 },
+	top: { flexDirection: "row", alignItems: "center", gap: 12 },
+	night: { flex: 1, color: colors.muted, fontSize: 15, lineHeight: 21 },
+	refresh: { color: colors.accent, fontSize: 15, fontWeight: "600" },
+	dimmed: { opacity: 0.6 },
 });

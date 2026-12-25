@@ -11,7 +11,7 @@ import type { Night } from "@/lib/night";
 import { colors } from "@/theme";
 
 import { FeedContent } from "./feed-screen";
-import { TonightSection, tonightStyles } from "./tonight-section";
+import { howToRefresh, TonightSection, tonightStyles } from "./tonight-section";
 
 /** Names the day of a pass, going by the clock of the person reading it. */
 function when(start: number, now: number, night: Night): string {
@@ -27,18 +27,22 @@ function when(start: number, now: number, night: Night): string {
 	return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(start);
 }
 
+/** To the second, like the pass's start above it. */
+const clockTime = (time: number) =>
+	new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(time);
+
 function NextPass({ pass, now, night }: { pass: VisiblePass; now: number; night: Night }) {
 	const { start, peak, end, limitedByCoverage } = pass;
+	const isUnderWay = start.time <= now;
 	return (
 		<View style={tonightStyles.card} accessible>
 			{start.time >= night.end && <Text style={tonightStyles.text}>No visible pass is left tonight.</Text>}
-			<Text style={tonightStyles.eyebrow}>
-				{start.time <= now ? "Happening now" : when(start.time, now, night)}
-			</Text>
+			<Text style={tonightStyles.eyebrow}>{isUnderWay ? "Happening now" : when(start.time, now, night)}</Text>
 			<Text style={tonightStyles.title}>{formatLocalTime(start.time)}</Text>
 			<Text style={tonightStyles.value}>
-				Look {compass(start.azimuth)} first. It peaks {Math.round(peak.elevation)}° up and disappears in the{" "}
-				{compass(end.azimuth)}.
+				{isUnderWay
+					? `It appeared in the ${compass(start.azimuth)} and disappears in the ${compass(end.azimuth)} at ${clockTime(end.time)}.`
+					: `Look ${compass(start.azimuth)} first. It peaks ${Math.round(peak.elevation)}° up and disappears in the ${compass(end.azimuth)}.`}
 			</Text>
 			<Text style={tonightStyles.text}>Visible for {formatDuration(end.time - start.time)}</Text>
 			{limitedByCoverage && (
@@ -53,7 +57,9 @@ function PassSummary({ state, now, night }: { state: IssState; now: number; nigh
 	const { forecast, isCalculating, failed } = state;
 	if (!forecast) {
 		if (failed) {
-			return <Text style={tonightStyles.warning}>Couldn’t calculate the passes. Pull down to try again.</Text>;
+			return (
+				<Text style={tonightStyles.warning}>Couldn’t calculate the passes. {howToRefresh()} to try again.</Text>
+			);
 		}
 		return (
 			<View style={styles.calculating}>
@@ -70,8 +76,8 @@ function PassSummary({ state, now, night }: { state: IssState; now: number; nigh
 		<>
 			{!isCovered ? (
 				<Text style={tonightStyles.warning}>
-					The last NASA trajectory doesn’t reach the current time, so no passes can be predicted. Pull down to
-					check for a newer one.
+					The last NASA trajectory doesn’t reach the current time, so no passes can be predicted.{" "}
+					{howToRefresh()} to check for a newer one.
 				</Text>
 			) : next ? (
 				<NextPass pass={next} now={now} night={night} />

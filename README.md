@@ -25,11 +25,11 @@ npx expo run:android
 The app opens on the Tonight tab, one local answer for the coming night. Tonight is 18:00 to 06:00 in the phone's time zone; before 06:00 it is still the night that began the evening before.
 
 - **Next ISS pass** for the viewing place saved on the ISS tab, from the same calculation, saying whether it is tonight or later.
-- **Aurora outlook**: the night's highest forecast Kp, from `/space-weather`, worked out as on the website. Kp describes the whole planet, so it says nothing about the chance of seeing aurora from any one place.
+- **Aurora outlook**: the highest Kp forecast for what is left of the night, from `/space-weather`, worked out as on the website. Kp describes the whole planet, so it says nothing about the chance of seeing aurora from any one place.
 - **Launches before morning**: those with a liftoff time or window before 06:00. A launch that only has a date isn't placed in the night. With none to list, the next launch is shown instead.
 - **Closest asteroid** in today's near-Earth object feed.
 
-Each part loads and fails on its own, and a pull reloads all of them. Nothing fetches the ISS trajectory until a place is saved. After that, because this screen opens with the app, it is downloaded again only once the last one is over six hours old, or no longer reaches the present.
+Each part loads and fails on its own, and a pull reloads all of them (on the web, a Refresh button does). Nothing fetches the ISS trajectory until a place is saved. After that, because this screen opens with the app, it is downloaded again only once the last one is over six hours old, or no longer reaches the present.
 
 ## Launch reminders
 

@@ -4,6 +4,7 @@
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import { Platform } from "react-native";
 
 import type { Feed } from "@/api/feed";
 import { issFeed, launchesFeed, neoFeed, spaceWeatherFeed } from "@/api/feeds";
@@ -163,6 +164,47 @@ describe("the home screen", () => {
 	});
 });
 
+describe("refreshing on the web", () => {
+	beforeEach(() => jest.replaceProperty(Platform, "OS", "web"));
+
+	it("has a button that reloads everything", async () => {
+		await save({ loadedAt: evening - hour });
+		await open();
+		await shows("Crew-12");
+		jest.mocked(fetch).mockClear();
+
+		await fireEvent.press(tonight().getByRole("button", { name: "Refresh" }));
+
+		for (const path of ["/iss", "/space-weather", "/upcomingLaunches", "/neo"]) {
+			await waitFor(() => expect(requests(path)).toBe(1));
+		}
+	});
+
+	it("points to the button, not a pull", async () => {
+		clock = end + hour;
+		responses["/space-weather"] = makeWeather(kpSeries("2026-12-19T00:00:00Z", 8), {
+			expiresAtUtc: "2026-12-19T01:00:00Z",
+		});
+		await save({ loadedAt: clock });
+
+		await open();
+
+		await shows(/doesn’t reach the current time, .*Press Refresh to check for a newer one/);
+		await shows(/forecast has expired\. Press Refresh to check/);
+		expect(tonight().queryByText(/Pull down/)).not.toBeOnTheScreen();
+	});
+});
+
+it("refreshes by a pull elsewhere, with no button", async () => {
+	clock = end + hour;
+	await save({ loadedAt: clock });
+
+	await open();
+
+	await shows(/Pull down to check for a newer one/);
+	expect(tonight().queryByRole("button", { name: "Refresh" })).not.toBeOnTheScreen();
+});
+
 describe("the ISS pass", () => {
 	it("asks for a place, and downloads no trajectory until there is one", async () => {
 		await open();
@@ -225,6 +267,10 @@ describe("the ISS pass", () => {
 		await open();
 
 		await shows("Happening now");
+		expect(
+			tonight().getByText(/^It appeared in the [NESW]{1,2} and disappears in the [NESW]{1,2} at 5:06:\d\d AM\.$/),
+		).toBeOnTheScreen();
+		expect(tonight().queryByText(/first\. It peaks/)).not.toBeOnTheScreen();
 	});
 
 	it("says when the next pass is after tonight", async () => {
@@ -289,6 +335,8 @@ describe("the aurora outlook", () => {
 		series[2] = kpPeriod(series[2].startsAtUtc, 5.33, "predicted", "G1");
 		weather(series);
 
+		clock = Date.parse("2026-12-18T21:00:00Z");
+
 		await open();
 
 		await shows("Peak tonight");
@@ -311,8 +359,47 @@ describe("the aurora outlook", () => {
 		expect(tonight().getByText("Kp 2")).toBeOnTheScreen();
 	});
 
+	/** 01:00 on December 19 in Chicago. NOAA can leave a period that has ended marked as a forecast. */
+	const oneInTheMorning = Date.parse("2026-12-19T07:00:00Z");
+	const afterStorm = (count: number) => {
+		const series = kpSeries("2026-12-19T00:00:00Z", count);
+		series[1] = kpPeriod(series[1].startsAtUtc, 7, "estimated", "G3");
+		weather(series);
+		clock = oneInTheMorning;
+	};
+
+	it("leaves out a storm that has already ended", async () => {
+		afterStorm(4);
+
+		await open();
+
+		await shows("Peak for the rest of tonight");
+		expect(tonight().getByText("Kp 2")).toBeOnTheScreen();
+		expect(tonight().queryByText("Kp 7")).not.toBeOnTheScreen();
+		expect(tonight().queryByText("Peak tonight")).not.toBeOnTheScreen();
+	});
+
+	it("says when the forecast doesn't cover the rest of tonight", async () => {
+		afterStorm(2);
+
+		await open();
+
+		await shows("NOAA’s forecast doesn’t cover the rest of tonight.");
+		expect(tonight().queryByText(/^Kp \d/)).not.toBeOnTheScreen();
+	});
+
 	it("says when the forecast stops before morning", async () => {
+		afterStorm(3);
+
+		await open();
+
+		await shows("Peak in the hours forecast");
+		expect(tonight().getByText("The forecast doesn’t cover all of the rest of tonight.")).toBeOnTheScreen();
+	});
+
+	it("says before nightfall when the forecast covers only part of the night", async () => {
 		weather(kpSeries("2026-12-19T00:00:00Z", 2));
+		clock = Date.parse("2026-12-18T21:00:00Z");
 
 		await open();
 
@@ -322,6 +409,7 @@ describe("the aurora outlook", () => {
 
 	it("says when the forecast doesn't reach tonight", async () => {
 		weather(kpSeries("2026-12-22T00:00:00Z", 2));
+		clock = Date.parse("2026-12-18T21:00:00Z");
 
 		await open();
 
@@ -371,6 +459,16 @@ describe("launches before morning", () => {
 		expect(tonight().getByText("Q1 2027 · Time TBD")).toBeOnTheScreen();
 	});
 
+	it("doesn't offer a window that opened over a day ago as the next launch", async () => {
+		const stale = makeLaunch({ id: 4, name: "Stale", win_open: "2026-12-17T00:00:00Z", sort_date: "1797465600" });
+		responses["/upcomingLaunches"] = { launches: { result: [stale, launches[1]] } };
+
+		await open();
+
+		await shows("Transporter-20");
+		expect(tonight().queryByText("Stale")).not.toBeOnTheScreen();
+	});
+
 	it("says when nothing is listed at all", async () => {
 		responses["/upcomingLaunches"] = { launches: { result: [] } };
 
@@ -387,6 +485,22 @@ describe("the closest asteroid", () => {
 		await shows("Near one");
 		expect(tonight().getByText("Misses Earth by 900,000 mi")).toBeOnTheScreen();
 		expect(tonight().queryByText("Far one")).not.toBeOnTheScreen();
+	});
+
+	it("doesn't call a response kept from an earlier day today's", async () => {
+		await open();
+		await shows("Near one");
+		responses["/neo"] = new Error("offline");
+		clock += 2 * day;
+
+		await act(() => neoFeed.refresh());
+		await act(() => jest.advanceTimersByTimeAsync(1_000));
+
+		await shows("Couldn’t refresh the asteroid feed. Showing the last update.");
+		expect(
+			tonight().getByText("From the near-Earth object feed loaded Fri, Dec 18, 8:00 PM CST."),
+		).toBeOnTheScreen();
+		expect(tonight().queryByText(/today/i)).not.toBeOnTheScreen();
 	});
 });
 

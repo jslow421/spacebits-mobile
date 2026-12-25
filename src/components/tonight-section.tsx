@@ -1,8 +1,11 @@
 import { Link, type Href } from "expo-router";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colors } from "@/theme";
+
+/** How the text asks for a reload. Browsers have no pull to refresh, so the screen has a button there. */
+export const howToRefresh = () => (Platform.OS === "web" ? "Press Refresh" : "Pull down");
 
 interface Props {
 	title: string;
