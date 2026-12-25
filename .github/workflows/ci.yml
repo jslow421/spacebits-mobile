@@ -12,8 +12,10 @@ jobs:
     check:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 22
                   cache: npm
@@ -21,3 +23,43 @@ jobs:
             - run: npm run typecheck
             - run: npm run lint
             - run: npm test
+            # JavaScript bundles only: store builds need signing credentials.
+            - run: npx expo export --platform ios --platform android
+
+    release:
+        needs: check
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        concurrency:
+            group: release
+            queue: max
+            cancel-in-progress: false
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Publish GitHub release
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  version=$(jq -er '.expo.version' app.json)
+                  if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                      echo "expo.version in app.json is not in x.y.z form" >&2
+                      exit 1
+                  fi
+                  tag="v$version-build.$GITHUB_RUN_NUMBER"
+
+                  # A re-run keeps its run number, so the release may already exist.
+                  if error=$(gh release view "$tag" 2>&1 >/dev/null); then
+                      echo "Release $tag already exists"
+                      exit 0
+                  fi
+                  if [[ $error != *'release not found'* ]]; then
+                      echo "$error" >&2
+                      exit 1
+                  fi
+
+                  gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
