@@ -1,6 +1,6 @@
 import type { Launch } from "@/api/models";
 
-import { parseTime } from "./launches";
+import { parseTime, windowOpening } from "./launches";
 
 // A formatter keeps the time zone it was created with, so local times get a new one on each call.
 const formatLocal = (timestamp: number, options: Intl.DateTimeFormatOptions) =>
@@ -28,13 +28,19 @@ export const formatUtc = (timestamp: number) => `${utc.format(timestamp)} UTC`;
 export const formatWhole = (value: number) => wholeNumber.format(value);
 
 export function launchDay(launch: Launch): string {
-	const timestamp = parseTime(launch.t0);
+	const timestamp = parseTime(launch.t0) ?? windowOpening(launch);
 	return timestamp === undefined
 		? launch.date_str || "Date TBD"
 		: formatLocal(timestamp, { weekday: "short", month: "short", day: "numeric" });
 }
 
-export function launchTime(launch: Launch): string {
-	const timestamp = parseTime(launch.t0);
-	return timestamp === undefined ? "Time TBD" : formatLocal(timestamp, { hour: "numeric", minute: "2-digit" });
+const formatClock = (timestamp: number) => formatLocal(timestamp, { hour: "numeric", minute: "2-digit" });
+
+/** The liftoff time, or else when the window opens, marked so that it isn't read as liftoff. */
+export function launchTime(launch: Launch, now: number): string {
+	const liftoff = parseTime(launch.t0);
+	if (liftoff !== undefined) return formatClock(liftoff);
+	const opens = windowOpening(launch);
+	if (opens === undefined) return "Time TBD";
+	return `${opens > now ? "Opens" : "Opened"} ${formatClock(opens)}`;
 }

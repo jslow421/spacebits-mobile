@@ -14,7 +14,7 @@ describe("format", () => {
 	it("shows the day and time of an exact liftoff", () => {
 		const launch = makeLaunch({ t0: "2027-01-05T12:00Z" });
 		expect(launchDay(launch)).toBe("Tue, Jan 5");
-		expect(launchTime(launch)).toMatch(/^\d{1,2}:00\s[AP]M$/);
+		expect(launchTime(launch, 0)).toMatch(/^\d{1,2}:00\s[AP]M$/);
 	});
 
 	it("picks up a change of time zone", () => {
@@ -25,15 +25,31 @@ describe("format", () => {
 		} as typeof Intl.DateTimeFormat);
 		const launch = makeLaunch({ t0: "2027-01-05T12:00Z" });
 
-		expect(launchTime(launch)).toMatch(/^12:00\sPM$/);
+		expect(launchTime(launch, 0)).toMatch(/^12:00\sPM$/);
 		timeZone = "Asia/Tokyo";
-		expect(launchTime(launch)).toMatch(/^9:00\sPM$/);
+		expect(launchTime(launch, 0)).toMatch(/^9:00\sPM$/);
 		spy.mockRestore();
 	});
 
 	it("shows the vague date when there is no exact time", () => {
 		expect(launchDay(makeLaunch({ date_str: "Q1 2027" }))).toBe("Q1 2027");
 		expect(launchDay(makeLaunch({ date_str: null }))).toBe("Date TBD");
-		expect(launchTime(makeLaunch())).toBe("Time TBD");
+		expect(launchTime(makeLaunch(), 0)).toBe("Time TBD");
+	});
+
+	it("shows the window opening, marked as such, when there is no liftoff time", () => {
+		const launch = makeLaunch({ win_open: "2027-01-05T12:00Z" });
+		const opens = Date.parse("2027-01-05T12:00Z");
+
+		expect(launchDay(launch)).toBe("Tue, Jan 5");
+		expect(launchTime(launch, opens - 1)).toMatch(/^Opens \d{1,2}:00\s[AP]M$/);
+		expect(launchTime(launch, opens)).toMatch(/^Opened \d{1,2}:00\s[AP]M$/);
+	});
+
+	it("ignores a window that has only a date", () => {
+		const launch = makeLaunch({ win_open: "2027-01-05" });
+
+		expect(launchDay(launch)).toBe("Jan");
+		expect(launchTime(launch, 0)).toBe("Time TBD");
 	});
 });

@@ -10,7 +10,15 @@ import { FeedScreen } from "@/components/feed-screen";
 import { useNow } from "@/components/use-now";
 import { WEB_URL } from "@/config";
 import { formatDayAndTime, formatUtc } from "@/lib/format";
-import { hasPassed, launchDescriptions, launchSite, launchSubtitle, launchTitle, parseTime } from "@/lib/launches";
+import {
+	hasPassed,
+	launchDescriptions,
+	launchSite,
+	launchSubtitle,
+	launchTitle,
+	parseTime,
+	windowOpening,
+} from "@/lib/launches";
 import { rocketImage } from "@/lib/rocket-image";
 import { colors } from "@/theme";
 
@@ -53,6 +61,7 @@ async function share(launch: Launch) {
 
 function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
 	const time = parseTime(launch.t0);
+	const opens = windowOpening(launch);
 	const site = launchSite(launch);
 	const forecast = weather(launch);
 	// A window that opens and closes at liftoff would only repeat it.
@@ -70,7 +79,10 @@ function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
 			{hasPassed(launch, now) ? (
 				<Text style={styles.passed}>The scheduled time has passed. The result isn’t in this feed.</Text>
 			) : (
-				time !== undefined && <CountdownTimer until={time} now={now} />
+				<>
+					{time !== undefined && <CountdownTimer until={time} now={now} />}
+					{opens !== undefined && opens > now && <CountdownTimer until={opens} now={now} target="window" />}
+				</>
 			)}
 			<View style={styles.facts}>
 				{time === undefined && <Fact label="Liftoff" value={`${launch.date_str || "Date TBD"}, time TBD`} />}

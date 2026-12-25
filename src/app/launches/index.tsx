@@ -10,13 +10,13 @@ import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
 import { useNow } from "@/components/use-now";
 import { formatDayAndTime, launchDay, launchTime } from "@/lib/format";
-import { hasPassed, launchSubtitle, launchTitle, nextLaunch, parseTime } from "@/lib/launches";
+import { hasPassed, launchSubtitle, launchTitle, nextLaunch, parseTime, windowOpening } from "@/lib/launches";
 import { rocketImage } from "@/lib/rocket-image";
 import { colors } from "@/theme";
 
 function NextLaunch({ launch, now }: { launch: Launch; now: number }) {
 	const time = parseTime(launch.t0);
-	const windowOpens = time === undefined ? parseTime(launch.win_open) : undefined;
+	const opens = windowOpening(launch);
 	return (
 		<Link href={{ pathname: "/launches/[id]", params: { id: launch.id } }} asChild>
 			<Pressable accessibilityRole="button" style={styles.card}>
@@ -28,10 +28,11 @@ function NextLaunch({ launch, now }: { launch: Launch; now: number }) {
 						<Text style={styles.subtitle}>{launchSubtitle(launch)}</Text>
 					</View>
 					{time !== undefined && <CountdownTimer until={time} now={now} />}
+					{opens !== undefined && opens > now && <CountdownTimer until={opens} now={now} target="window" />}
 					<Text style={styles.when}>
-						{windowOpens === undefined
-							? `${launchDay(launch)} · ${launchTime(launch)}`
-							: `Window opens ${formatDayAndTime(windowOpens)}`}
+						{opens === undefined
+							? `${launchDay(launch)} · ${launchTime(launch, now)}`
+							: `Window ${opens > now ? "opens" : "opened"} ${formatDayAndTime(opens)}`}
 					</Text>
 				</View>
 			</Pressable>
@@ -54,8 +55,8 @@ function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
 				</View>
 				<View style={styles.rowDate}>
 					<Text style={styles.rowDay}>{launchDay(launch)}</Text>
-					<Text style={styles.rowSubtitle}>
-						{hasPassed(launch, now) ? "Time passed" : launchTime(launch)}
+					<Text style={[styles.rowSubtitle, styles.rowTimeText]}>
+						{hasPassed(launch, now) ? "Time passed" : launchTime(launch, now)}
 					</Text>
 				</View>
 			</Pressable>
@@ -127,7 +128,8 @@ const styles = StyleSheet.create({
 	rowText: { flex: 1, gap: 2 },
 	rowTitle: { color: colors.text, fontSize: 16, fontWeight: "600" },
 	rowSubtitle: { color: colors.muted, fontSize: 14 },
-	rowDate: { alignItems: "flex-end", gap: 2 },
+	rowDate: { alignItems: "flex-end", gap: 2, maxWidth: 104 },
+	rowTimeText: { textAlign: "right" },
 	rowDay: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
 	footnote: { color: colors.muted, fontSize: 13, lineHeight: 19 },
 	link: { color: colors.accent },

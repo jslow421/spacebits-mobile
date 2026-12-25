@@ -7,6 +7,11 @@ export function parseTime(value: string | null | undefined): number | undefined 
 	return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
+/** When the launch window opens, for a launch that has no exact liftoff time yet. */
+export function windowOpening(launch: Launch): number | undefined {
+	return parseTime(launch.t0) === undefined ? parseTime(launch.win_open) : undefined;
+}
+
 export function launchTitle(launch: Launch): string {
 	const name = launch.name?.trim();
 	if (name && name.toUpperCase() !== "TBD") return name;

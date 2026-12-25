@@ -51,6 +51,18 @@ describe("featured launch without a liftoff time", () => {
 		await renderRouter("./src/app", { initialUrl: "/launches" });
 
 		expect(await screen.findByText(/^Window opens .*Jan 5/)).toBeOnTheScreen();
+		expect(screen.getByText("Until the launch window opens")).toBeOnTheScreen();
+		expect(screen.getByLabelText(/^Launch window opens in \d+ days/)).toBeOnTheScreen();
+		expect(screen.queryByLabelText(/^Launches in/)).not.toBeOnTheScreen();
+	});
+
+	it("stops counting once the window has opened", async () => {
+		respondWith([makeLaunch({ name: "Crew-12", win_open: "2020-01-05T12:00Z" })]);
+
+		await renderRouter("./src/app", { initialUrl: "/launches" });
+
+		expect(await screen.findByText(/^Window opened .*Jan 5/)).toBeOnTheScreen();
+		expect(screen.queryByRole("timer")).not.toBeOnTheScreen();
 	});
 
 	it("shows the vague date without a window", async () => {
@@ -59,6 +71,18 @@ describe("featured launch without a liftoff time", () => {
 		await renderRouter("./src/app", { initialUrl: "/launches" });
 
 		expect(await screen.findByText("Q1 2099 · Time TBD")).toBeOnTheScreen();
+	});
+});
+
+describe("a listed launch without a liftoff time", () => {
+	it("shows the day and time its window opens", async () => {
+		respondWith([launches[0], makeLaunch({ id: 2, name: "Transporter-20", win_open: "2099-02-05T12:00Z" })]);
+
+		await renderRouter("./src/app", { initialUrl: "/launches" });
+
+		expect(await screen.findByText(/Feb 5/)).toBeOnTheScreen();
+		expect(screen.getByText(/^Opens \d{1,2}:00\s[AP]M$/)).toBeOnTheScreen();
+		expect(screen.queryByText("Time TBD")).not.toBeOnTheScreen();
 	});
 });
 
@@ -83,6 +107,25 @@ describe("launch screen", () => {
 		expect(screen.getByText("SLC-40, Cape Canaveral SFS, Florida, USA")).toBeOnTheScreen();
 		expect(screen.getByText("A Falcon 9 will launch Starlink satellites.")).toBeOnTheScreen();
 		expect(screen.getByLabelText(/^Launches in \d+ days/)).toBeOnTheScreen();
+	});
+
+	it("counts down to the window opening without a liftoff time", async () => {
+		respondWith([makeLaunch({ id: 1, win_open: "2099-01-05T12:00Z" })]);
+
+		await renderRouter("./src/app", { initialUrl: "/launches/1" });
+
+		expect(await screen.findByLabelText(/^Launch window opens in \d+ days/)).toBeOnTheScreen();
+		expect(screen.getByText("Until the launch window opens")).toBeOnTheScreen();
+		expect(screen.getByText("Jan, time TBD")).toBeOnTheScreen();
+	});
+
+	it("shows no countdown once the window has opened", async () => {
+		respondWith([makeLaunch({ id: 1, win_open: "2020-01-05T12:00Z" })]);
+
+		await renderRouter("./src/app", { initialUrl: "/launches/1" });
+
+		expect(await screen.findByText("Window opens")).toBeOnTheScreen();
+		expect(screen.queryByRole("timer")).not.toBeOnTheScreen();
 	});
 
 	it("omits a window that only repeats the liftoff time", async () => {

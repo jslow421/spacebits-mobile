@@ -5,30 +5,43 @@ import { colors } from "@/theme";
 
 const units = ["days", "hours", "minutes", "seconds"] as const;
 
-export function CountdownTimer({ until, now }: { until: number; now: number }) {
+interface Props {
+	until: number;
+	now: number;
+	/** What `until` is: liftoff, or only the opening of the launch window. */
+	target?: "liftoff" | "window";
+}
+
+export function CountdownTimer({ until, now, target = "liftoff" }: Props) {
 	const left = countdown(until, now);
+	const lead = target === "window" ? "Launch window opens in" : "Launches in";
 	return (
 		<View
 			accessible
 			accessibilityRole="timer"
-			accessibilityLabel={`Launches in ${left.days} days, ${left.hours} hours and ${left.minutes} minutes`}
-			style={styles.row}
+			accessibilityLabel={`${lead} ${left.days} days, ${left.hours} hours and ${left.minutes} minutes`}
+			style={styles.timer}
 		>
-			{units.map((unit) => (
-				<View key={unit} style={styles.unit}>
-					<Text style={styles.value} maxFontSizeMultiplier={1.3}>
-						{String(left[unit]).padStart(2, "0")}
-					</Text>
-					<Text style={styles.label} maxFontSizeMultiplier={1.2} numberOfLines={1}>
-						{unit}
-					</Text>
-				</View>
-			))}
+			{target === "window" && <Text style={styles.caption}>Until the launch window opens</Text>}
+			<View style={styles.row}>
+				{units.map((unit) => (
+					<View key={unit} style={styles.unit}>
+						<Text style={styles.value} maxFontSizeMultiplier={1.3}>
+							{String(left[unit]).padStart(2, "0")}
+						</Text>
+						<Text style={styles.label} maxFontSizeMultiplier={1.2} numberOfLines={1}>
+							{unit}
+						</Text>
+					</View>
+				))}
+			</View>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
+	timer: { gap: 8 },
+	caption: { color: colors.muted, fontSize: 14 },
 	row: { flexDirection: "row", gap: 8 },
 	unit: {
 		flex: 1,
