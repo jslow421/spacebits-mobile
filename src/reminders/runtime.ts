@@ -7,6 +7,8 @@ import { launchesFeed } from "@/api/feeds";
 import { usePassSync } from "@/iss/runtime";
 import { useIssState } from "@/iss/store";
 import { alertPassStart, isPassAlert } from "@/lib/iss/alerts";
+import { isPingAlert } from "@/lib/voyager";
+import { usePingInFlight, usePingSync } from "@/voyager/runtime";
 
 import { setBackgroundRefresh } from "./background";
 import { remindersSupported } from "./notifications";
@@ -41,13 +43,14 @@ function useReminderSync() {
 	}, []);
 }
 
-/** The background task runs while either launch reminders or pass alerts are on. */
+/** The background task runs while launch reminders or pass alerts are on, or a ping is on its way. */
 function useBackgroundRegistration() {
 	const reminders = useReminders();
 	const passes = useIssState();
-	const isWanted = reminders.followed.length > 0 || passes.alertsOn;
-	// Turning it off has to wait until both are known to be off.
-	const isKnown = reminders.isLoaded && passes.isLoaded;
+	const ping = usePingInFlight();
+	const isWanted = reminders.followed.length > 0 || passes.alertsOn || ping.isInFlight;
+	// Turning it off has to wait until all three are known to be off.
+	const isKnown = reminders.isLoaded && passes.isLoaded && ping.isLoaded;
 
 	useEffect(() => {
 		if (isWanted || isKnown) void setBackgroundRefresh(isWanted);
@@ -60,14 +63,17 @@ function open(router: ReturnType<typeof useRouter>, response: Notifications.Noti
 	const { date, request } = response.notification;
 	const id = request.content.data?.launchId;
 	const isPass = isPassAlert(request.identifier);
-	if (typeof id !== "number" && !isPass) return;
+	const isPing = isPingAlert(request.identifier);
+	if (typeof id !== "number" && !isPass && !isPing) return;
 	// A cold start can report the same tap both as the last response and to the listener.
 	const tap = `${request.identifier} ${date}`;
 	if (tap === opened) return;
 	opened = tap;
 	// The system remembers the last tap, and would otherwise report it again on the next start.
 	Notifications.clearLastNotificationResponse();
-	if (isPass) {
+	if (isPing) {
+		router.navigate("/tonight/voyager", { withAnchor: true });
+	} else if (isPass) {
 		const start = alertPassStart(request.identifier);
 		router.navigate({ pathname: "/iss/guide", params: { start } }, { withAnchor: true });
 	} else {
@@ -95,6 +101,7 @@ function useOpenFromNotification() {
 export function useReminderRuntime() {
 	useReminderSync();
 	usePassSync();
+	usePingSync();
 	useBackgroundRegistration();
 	useOpenFromNotification();
 }

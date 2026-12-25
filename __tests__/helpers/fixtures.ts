@@ -55,3 +55,27 @@ export function makeWeather(series: KpPeriod[], overrides: Partial<Geomagnetic> 
 		},
 	};
 }
+
+/** What `/deep-space` sends, with Voyager 1's estimate changed or replaced. */
+export function makeDeepSpace(estimate: object | null = {}) {
+	return {
+		schemaVersion: 1,
+		source: { name: "NASA/JPL Horizons", url: "https://ssd.jpl.nasa.gov/horizons/" },
+		spacecraft: [
+			{
+				id: "voyager-1",
+				horizonsId: -31,
+				estimate: estimate && {
+					asOfUtc: "2026-12-25T00:00:00Z",
+					fetchedAtUtc: "2026-12-25T01:34:59.634769271Z",
+					distanceAu: 173.510041219107,
+					oneWayLightTimeSeconds: 86582.340612,
+					sunRelativeSpeedKmS: 16.9175186,
+					trajectoryRevisedOn: "2022-08-19",
+					...estimate,
+				},
+			},
+			{ id: "voyager-2", horizonsId: -32, estimate: null },
+		],
+	};
+}

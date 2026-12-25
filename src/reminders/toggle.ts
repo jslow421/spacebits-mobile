@@ -3,6 +3,7 @@ import { Alert, Linking } from "react-native";
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
 import { syncPassAlerts } from "@/iss/store";
+import { syncPing } from "@/voyager/store";
 
 import { askForPermission, hasExactTiming, isChannelOff, requestExactTiming } from "./notifications";
 import {
@@ -29,7 +30,7 @@ export async function allowExactTiming() {
 		if (__DEV__) console.warn(error);
 		Alert.alert("Couldn’t open the setting", "Look for “Alarms & reminders” in the settings for SpaceBits.");
 	}
-	await Promise.all([syncReminders(), syncPassAlerts()]);
+	await Promise.all([syncReminders(), syncPassAlerts(), syncPing()]);
 }
 
 export function explainBlocked(title: string, message: string) {
