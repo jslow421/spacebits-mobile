@@ -5,15 +5,19 @@ import type { Feed, FeedState } from "@/api/feed";
 import { colors } from "@/theme";
 
 interface FeedScreenProps<T> {
-	feed: Feed<T>;
+	/** What a pull or "Try again" reloads. */
+	feed: Pick<Feed<unknown>, "refresh">;
+	/** `data` is what there is to show, which need not come straight from the feed. */
 	state: FeedState<T>;
 	/** What the feed holds, for the loading and error text, such as "launch schedule". */
 	subject: string;
 	children: (data: T) => ReactNode;
+	/** Shown above everything, whether or not the feed has loaded. */
+	header?: ReactNode;
 }
 
 /** A scrolling screen with pull to refresh and the loading and error states every feed needs. */
-export function FeedScreen<T>({ feed, state, subject, children }: FeedScreenProps<T>) {
+export function FeedScreen<T>({ feed, state, subject, children, header }: FeedScreenProps<T>) {
 	const [isPulling, setIsPulling] = useState(false);
 	const { data, failed, isLoading } = state;
 
@@ -26,6 +30,9 @@ export function FeedScreen<T>({ feed, state, subject, children }: FeedScreenProp
 	return (
 		<ScrollView
 			contentInsetAdjustmentBehavior="automatic"
+			// So that a button under an open keyboard takes one press, not two.
+			keyboardShouldPersistTaps="handled"
+			automaticallyAdjustKeyboardInsets
 			contentContainerStyle={styles.content}
 			refreshControl={
 				<RefreshControl
@@ -37,6 +44,7 @@ export function FeedScreen<T>({ feed, state, subject, children }: FeedScreenProp
 				/>
 			}
 		>
+			{header}
 			{failed && (
 				<View style={styles.notice} accessibilityLiveRegion="polite">
 					<Text style={styles.noticeText}>

@@ -2,6 +2,7 @@ import { Alert, Linking } from "react-native";
 
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
+import { syncPassAlerts } from "@/iss/store";
 
 import { askForPermission, hasExactTiming, isChannelOff, requestExactTiming } from "./notifications";
 import {
@@ -28,17 +29,17 @@ export async function allowExactTiming() {
 		if (__DEV__) console.warn(error);
 		Alert.alert("Couldn’t open the setting", "Look for “Alarms & reminders” in the settings for SpaceBits.");
 	}
-	await syncReminders();
+	await Promise.all([syncReminders(), syncPassAlerts()]);
 }
 
-function explainBlocked(title: string, message: string) {
+export function explainBlocked(title: string, message: string) {
 	Alert.alert(title, message, [
 		{ text: "Not now", style: "cancel" },
 		{ text: "Open Settings", onPress: openSettings },
 	]);
 }
 
-function explainUnsaved() {
+export function explainUnsaved() {
 	Alert.alert("Couldn’t save that change", "It applies for now, but may be undone when the app restarts.");
 }
 

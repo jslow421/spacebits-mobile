@@ -1,11 +1,11 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 import { API_KEY, API_URL } from "@/config";
 
 const timeoutMs = 15_000;
-const staleAfterMs = 5 * 60_000;
+const defaultStaleAfterMs = 5 * 60_000;
 const staleCheckMs = 60_000;
 
 export interface FeedState<T> {
@@ -24,7 +24,11 @@ export interface Feed<T> {
 }
 
 /** One shared copy of a response, so a list and its detail screen never disagree or fetch twice. */
-export function createFeed<T>(path: string, isValid: (data: T) => boolean, { needsApiKey = false } = {}): Feed<T> {
+export function createFeed<T>(
+	path: string,
+	isValid: (data: T) => boolean,
+	{ needsApiKey = false, staleAfterMs = defaultStaleAfterMs } = {},
+): Feed<T> {
 	let state: FeedState<T> = { isLoading: false, failed: false };
 	let request: Promise<void> | undefined;
 	const listeners = new Set<() => void>();
@@ -78,20 +82,20 @@ export function createFeed<T>(path: string, isValid: (data: T) => boolean, { nee
 export function useFeed<T>(feed: Feed<T>): FeedState<T> {
 	const state = useSyncExternalStore(feed.subscribe, feed.getState, feed.getState);
 
+	// Only the screen in front loads anything. The tabs behind it stay mounted, and one of their feeds is large.
 	useFocusEffect(
 		useCallback(() => {
 			feed.refreshIfStale();
 			const timer = setInterval(() => feed.refreshIfStale(), staleCheckMs);
-			return () => clearInterval(timer);
+			const subscription = AppState.addEventListener("change", (status) => {
+				if (status === "active") feed.refreshIfStale();
+			});
+			return () => {
+				clearInterval(timer);
+				subscription.remove();
+			};
 		}, [feed]),
 	);
-
-	useEffect(() => {
-		const subscription = AppState.addEventListener("change", (status) => {
-			if (status === "active") feed.refreshIfStale();
-		});
-		return () => subscription.remove();
-	}, [feed]);
 
 	return state;
 }

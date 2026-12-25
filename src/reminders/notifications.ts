@@ -5,26 +5,29 @@ import { Platform } from "react-native";
 import type { Alert, Anchor, PendingAlert } from "@/lib/reminders";
 import { colors } from "@/theme";
 
-const channelId = "launch-reminders";
+/** Android lets a person turn each kind of notification on and off, so each has its own channel. */
+export const launchChannel = { id: "launch-reminders", name: "Launch reminders" };
+export const passChannel = { id: "iss-passes", name: "ISS passes" };
+type Channel = typeof launchChannel;
 
 /** Browsers can't schedule local notifications. */
 export const remindersSupported = () => Platform.OS !== "web";
 
 /** Android won't show the permission prompt, or a notification, without a channel. */
-export async function ensureChannel(): Promise<void> {
+export async function ensureChannel({ id, name }: Channel = launchChannel): Promise<void> {
 	if (Platform.OS !== "android") return;
-	await Notifications.setNotificationChannelAsync(channelId, {
-		name: "Launch reminders",
+	await Notifications.setNotificationChannelAsync(id, {
+		name,
 		importance: AndroidImportance.HIGH,
 		lightColor: colors.accent,
 	});
 }
 
 /** Android lets a person turn off this one kind of notification while the app keeps its permission. */
-export async function isChannelOff(): Promise<boolean> {
+export async function isChannelOff({ id }: Channel = launchChannel): Promise<boolean> {
 	if (Platform.OS !== "android") return false;
 	try {
-		const channel = await Notifications.getNotificationChannelAsync(channelId);
+		const channel = await Notifications.getNotificationChannelAsync(id);
 		return channel?.importance === AndroidImportance.NONE;
 	} catch (error) {
 		if (__DEV__) console.warn(error);
@@ -41,8 +44,8 @@ export async function hasPermission(): Promise<boolean> {
 }
 
 /** Prompts if the system still allows it. */
-export async function askForPermission(): Promise<boolean> {
-	await ensureChannel();
+export async function askForPermission(channel: Channel = launchChannel): Promise<boolean> {
+	await ensureChannel(channel);
 	const current = await Notifications.getPermissionsAsync();
 	if (allows(current)) return true;
 	if (!current.canAskAgain) return false;
@@ -84,13 +87,38 @@ export async function getPending(): Promise<HeldAlert[]> {
 	});
 }
 
-export async function scheduleAlert({ identifier, launchId, fireAt, anchor, title, body, signature }: Alert) {
+interface Notice {
+	identifier: string;
+	title: string;
+	body: string;
+	fireAt: number;
+	/** Read back from the pending list, to tell whether it still says the right thing. */
+	data: Record<string, unknown>;
+}
+
+export async function scheduleAt({ identifier, title, body, fireAt, data }: Notice, { id }: Channel) {
 	await Notifications.scheduleNotificationAsync({
 		identifier,
-		// The anchor is enough to rebuild the followed launch, should the saved list be lost.
-		content: { title, body, sound: true, data: { launchId, fireAt, signature, anchor } },
-		trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireAt, channelId },
+		content: { title, body, sound: true, data: { fireAt, ...data } },
+		trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireAt, channelId: id },
 	});
 }
 
+export async function scheduleAlert({ identifier, launchId, fireAt, anchor, title, body, signature }: Alert) {
+	// The anchor is enough to rebuild the followed launch, should the saved list be lost.
+	const data = { launchId, signature, anchor };
+	await scheduleAt({ identifier, title, body, fireAt, data }, launchChannel);
+}
+
 export const cancelAlert = (identifier: string) => Notifications.cancelScheduledNotificationAsync(identifier);
+
+/** One refused notification or failed write shouldn't stop the rest. */
+export async function attempt(action: () => Promise<unknown>): Promise<boolean> {
+	try {
+		await action();
+		return true;
+	} catch (error) {
+		if (__DEV__) console.warn(error);
+		return false;
+	}
+}
