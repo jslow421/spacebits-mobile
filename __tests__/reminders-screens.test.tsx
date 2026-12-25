@@ -280,8 +280,8 @@ describe("tapping an alert", () => {
 		await first.unmount();
 
 		const second = await renderRouter("./src/app", { initialUrl: "/" });
-		await screen.findByText("Next launch");
-		expect(second.getPathname()).toBe("/launches");
+		await screen.findByText("Launches before morning");
+		expect(second.getPathname()).toBe("/tonight");
 	});
 
 	it("shows alerts while the app is open", async () => {

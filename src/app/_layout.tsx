@@ -18,10 +18,11 @@ const theme = {
 	},
 };
 
-// At their default padding, four tabs don't fit across a phone's browser, and nothing on NativeTabs narrows them.
+// At their default padding, five tabs don't fit across a phone's browser, and nothing on NativeTabs narrows them.
 if (Platform.OS === "web" && typeof document !== "undefined") {
 	const style = document.createElement("style");
-	style.textContent = '[role="tablist"][aria-label="Main"] [role="tab"] { padding: 0 12px; }';
+	// The padding narrows with the screen, so that all five show from 360 px up. Narrower still, the bar scrolls.
+	style.textContent = '[role="tablist"][aria-label="Main"] [role="tab"] { padding: 0 clamp(4px, 9vw - 28px, 12px); }';
 	document.head.appendChild(style);
 }
 
@@ -36,6 +37,10 @@ export default function RootLayout() {
 				tintColor={colors.accent}
 				indicatorColor="rgba(83, 234, 253, 0.16)"
 			>
+				<NativeTabs.Trigger name="tonight">
+					<NativeTabs.Trigger.Label>Tonight</NativeTabs.Trigger.Label>
+					<NativeTabs.Trigger.Icon sf="moon.stars.fill" md="nights_stay" />
+				</NativeTabs.Trigger>
 				<NativeTabs.Trigger name="launches">
 					<NativeTabs.Trigger.Label>Launches</NativeTabs.Trigger.Label>
 					<NativeTabs.Trigger.Icon sf="calendar" md="rocket_launch" />

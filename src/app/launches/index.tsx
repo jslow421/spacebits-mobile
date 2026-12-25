@@ -11,7 +11,7 @@ import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
 import { UnlistedReminders } from "@/components/unlisted-reminders";
 import { useNow } from "@/components/use-now";
-import { formatDayAndTime, launchDay, launchTime } from "@/lib/format";
+import { launchDay, launchTime, launchWhen } from "@/lib/format";
 import { hasPassed, launchSubtitle, launchTitle, nextLaunch, parseTime, windowOpening } from "@/lib/launches";
 import { rocketImage } from "@/lib/rocket-image";
 import { colors } from "@/theme";
@@ -34,11 +34,7 @@ function NextLaunch({ launch, now }: { launch: Launch; now: number }) {
 						{opens !== undefined && opens > now && (
 							<CountdownTimer until={opens} now={now} target="window" />
 						)}
-						<Text style={styles.when}>
-							{opens === undefined
-								? `${launchDay(launch)} · ${launchTime(launch, now)}`
-								: `Window ${opens > now ? "opens" : "opened"} ${formatDayAndTime(opens)}`}
-						</Text>
+						<Text style={styles.when}>{launchWhen(launch, now)}</Text>
 					</View>
 				</Pressable>
 			</Link>

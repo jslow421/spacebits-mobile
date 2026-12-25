@@ -1,4 +1,4 @@
-import { diameter, missDistance } from "@/lib/asteroids";
+import { closestObject, describeObject, diameter, missDistance } from "@/lib/asteroids";
 
 const approach = (orbiting_body: string, miles: string) => ({ orbiting_body, miss_distance: { miles } });
 
@@ -31,5 +31,21 @@ describe("diameter", () => {
 	it("is undefined when either bound is missing", () => {
 		expect(diameter({})).toBeUndefined();
 		expect(diameter({ estimated_diameter: { miles: { estimated_diameter_min: 1 } } })).toBeUndefined();
+	});
+});
+
+describe("closestObject", () => {
+	const passing = (name: string, miles: string) => ({ name, close_approach_data: [approach("Earth", miles)] });
+
+	it("picks the nearest pass by Earth", () => {
+		const near = passing("Near", "900000");
+
+		expect(closestObject([{ name: "Unknown" }, passing("Far", "5000000"), near])).toBe(near);
+		expect(describeObject(near)).toBe("Misses Earth by 900,000 mi");
+	});
+
+	it("picks none when no miss distance is given", () => {
+		expect(closestObject([])).toBeUndefined();
+		expect(closestObject([{ name: "Unknown" }])).toBeUndefined();
 	});
 });
