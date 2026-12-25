@@ -1,3 +1,4 @@
+import type { Launch } from "@/api/models";
 import {
 	countdown,
 	hasPassed,
@@ -7,6 +8,7 @@ import {
 	launchTitle,
 	nextLaunch,
 	parseTime,
+	launchesBefore,
 } from "@/lib/launches";
 
 import { makeLaunch } from "./helpers/fixtures";
@@ -82,6 +84,38 @@ describe("nextLaunch", () => {
 		expect(hasPassed(makeLaunch({ win_close: "2027-01-01T00:00Z" }), now)).toBe(true);
 		expect(hasPassed(makeLaunch({ win_close: "2027-01-01T01:00Z" }), now)).toBe(false);
 		expect(hasPassed(makeLaunch({ t0: "2027-01-02T00:00Z", win_close: "2026-12-31T00:00Z" }), now)).toBe(false);
+	});
+});
+
+describe("launchesBefore", () => {
+	const end = now + 12 * 60 * 60_000;
+	const names = (launches: Launch[]) => launchesBefore(launches, end, now).map(({ name }) => name);
+
+	it("lists what has a liftoff time or window before then, soonest first", () => {
+		expect(
+			names([
+				makeLaunch({ name: "Window", win_open: "2027-01-01T03:00Z" }),
+				makeLaunch({ name: "Liftoff", t0: "2027-01-01T01:00Z" }),
+				makeLaunch({ name: "Open", win_open: "2026-12-31T22:00Z", win_close: "2027-01-01T02:00Z" }),
+				makeLaunch({ name: "Later", t0: "2027-01-01T12:00Z" }),
+			]),
+		).toEqual(["Open", "Liftoff", "Window"]);
+	});
+
+	it("leaves out what has passed", () => {
+		expect(
+			names([
+				makeLaunch({ name: "Flown", t0: "2026-12-31T23:00Z" }),
+				makeLaunch({ name: "Closed", win_open: "2026-12-31T20:00Z", win_close: "2026-12-31T23:00Z" }),
+				makeLaunch({ name: "Long open", win_open: "2026-12-30T20:00Z" }),
+			]),
+		).toEqual([]);
+	});
+
+	it("doesn't make a time out of a date", () => {
+		const sort_date = String(now / 1000 + 3600);
+
+		expect(names([makeLaunch({ name: "Vague", date_str: "Jan 01", sort_date })])).toEqual([]);
 	});
 });
 

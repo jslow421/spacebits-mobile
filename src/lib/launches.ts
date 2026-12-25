@@ -52,6 +52,23 @@ export function nextLaunch(launches: Launch[], now: number): Launch | undefined 
 	return dated[0] ?? upcoming[0];
 }
 
+/**
+ * The launches that could still go before `end`, soonest first. A launch with neither a liftoff time nor a
+ * window can't be placed, whatever its date says.
+ */
+export function launchesBefore(launches: Launch[], end: number, now: number): Launch[] {
+	return launches
+		.flatMap((launch) => {
+			const time = parseTime(launch.t0) ?? windowOpening(launch);
+			if (time === undefined || time >= end || hasPassed(launch, now)) return [];
+			// As with the bells, a window with no closing time counts as over a day after it opened.
+			if (!launch.win_close && time <= now - 24 * 60 * 60_000) return [];
+			return [{ launch, time }];
+		})
+		.sort((a, b) => a.time - b.time)
+		.map(({ launch }) => launch);
+}
+
 export interface Countdown {
 	days: number;
 	hours: number;

@@ -1,0 +1,452 @@
+/**
+ * @jest-environment ./__tests__/helpers/time-zone-environment.js
+ * @time-zone America/Chicago
+ */
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+
+import type { Feed } from "@/api/feed";
+import { issFeed, launchesFeed, neoFeed, spaceWeatherFeed } from "@/api/feeds";
+import type { Launch, NearEarthObject } from "@/api/models";
+import { restartIss } from "@/iss/store";
+import { timeSegments, utcMillis } from "@/lib/iss/feed";
+import { searchPasses, type VisiblePass } from "@/lib/iss/passes";
+import { restartReminders } from "@/reminders/store";
+
+import { jsonResponse, kpPeriod, kpSeries, makeLaunch, makeWeather } from "./helpers/fixtures";
+import { chicago, end, feed, start } from "./helpers/iss";
+import * as notifications from "./helpers/notifications-mock";
+
+const { system } = notifications;
+const hour = 60 * 60_000;
+const day = 24 * hour;
+const patience = { timeout: 5_000 };
+const key = "spacebits.iss-passes";
+
+/** 20:00 on December 18 in Chicago, during the night that the pass at 05:05 belongs to. */
+const evening = Date.parse("2026-12-19T02:00:00Z");
+let clock = evening;
+
+const launches = [
+	makeLaunch({ id: 1, name: "Crew-12", t0: "2026-12-19T09:00:00Z", sort_date: "1797670800" }),
+	makeLaunch({ id: 2, name: "Transporter-20", t0: "2026-12-21T09:00:00Z", sort_date: "1797843600" }),
+];
+const asteroid = (name: string, miles: string, hazardous = false): NearEarthObject => ({
+	id: name,
+	name,
+	is_potentially_hazardous_asteroid: hazardous,
+	close_approach_data: [{ orbiting_body: "Earth", miss_distance: { miles } }],
+});
+
+let responses: Record<"/iss" | "/space-weather" | "/upcomingLaunches" | "/neo" | "/people", unknown>;
+
+const respond = () => {
+	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) => {
+		const body = responses[new URL(String(url)).pathname as keyof typeof responses];
+		return body instanceof Error ? Promise.reject(body) : jsonResponse(body);
+	});
+};
+const requests = (path: string) => jest.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(path)).length;
+
+let passes: VisiblePass[];
+
+interface Saved {
+	loadedAt?: number;
+	saved?: VisiblePass[];
+	validUntil?: number;
+}
+
+/** Saves a place, and passes worked out from the trajectory that the server holds. */
+const save = ({ loadedAt, saved, validUntil = end }: Saved = {}) =>
+	AsyncStorage.setItem(
+		key,
+		JSON.stringify({
+			place: chicago,
+			alertsOn: false,
+			forecast: loadedAt !== undefined && {
+				place: chicago,
+				passes: saved ?? passes,
+				trajectory: { generatedAt: utcMillis(feed.sourceGeneratedAtUtc), validFrom: start, validUntil },
+				loadedAt,
+			},
+		}),
+	);
+
+/** A pass like a real one, at another time. */
+const passAt = (time: number): VisiblePass => {
+	const [{ start: rise, peak, end: set, limitedByCoverage }] = passes;
+	const move = (point: VisiblePass["start"]) => ({ ...point, time: time + point.time - rise.time });
+	return { start: move(rise), peak: move(peak), end: move(set), limitedByCoverage };
+};
+
+/** Every tab is mounted, so what this screen shows has to be looked for on it alone. */
+function tonight() {
+	let node = screen.getByText(/^Tonight is /);
+	while (node.type !== "RCTScrollView") node = node.parent!;
+	return { ...within(node), node };
+}
+
+async function open() {
+	const router = await renderRouter("./src/app", { initialUrl: "/tonight" });
+	await screen.findByText(/^Tonight is /);
+	await act(async () => {});
+	return router;
+}
+
+const shows = (text: string | RegExp) => waitFor(() => expect(tonight().getByText(text)).toBeOnTheScreen(), patience);
+
+beforeAll(async () => {
+	passes = await searchPasses(timeSegments(feed), chicago, start);
+});
+
+beforeEach(async () => {
+	jest.spyOn(Date, "now").mockImplementation(() => clock);
+	jest.spyOn(console, "warn").mockImplementation(() => {});
+	jest.spyOn(console, "log").mockImplementation(() => {});
+	responses = {
+		"/iss": feed,
+		"/space-weather": makeWeather(kpSeries("2026-12-19T00:00:00Z", 8)),
+		"/upcomingLaunches": { launches: { result: launches } },
+		"/neo": { data: { near_earth_objects: [asteroid("Far one", "5000000"), asteroid("Near one", "900000")] } },
+		"/people": { people: [] },
+	};
+	respond();
+	// The feeds are shared between tests. Loading them long ago makes each test's first look load them again.
+	clock = evening - 30 * day;
+	await Promise.all([issFeed, spaceWeatherFeed, launchesFeed, neoFeed].map((each) => each.refresh()));
+	clock = evening;
+	restartIss();
+	restartReminders();
+	await AsyncStorage.clear();
+	system.reset();
+	jest.mocked(fetch).mockClear();
+});
+
+afterEach(() => {
+	jest.useRealTimers();
+	jest.restoreAllMocks();
+});
+
+describe("the home screen", () => {
+	it("is where the app opens, with its four parts", async () => {
+		const router = await renderRouter("./src/app", { initialUrl: "/" });
+		await screen.findByText(/^Tonight is /);
+
+		expect(router.getPathname()).toBe("/tonight");
+		for (const heading of ["Next ISS pass", "Aurora outlook", "Launches before morning", "Closest asteroid"]) {
+			expect(tonight().getByRole("header", { name: heading })).toBeOnTheScreen();
+		}
+		expect(tonight().getByText(/^Tonight is Fri, Dec 18, 6:00 PM CST to Sat, Dec 19, 6:00 AM CST/)).toBeTruthy();
+	});
+
+	it.each([
+		["All launches", "/launches"],
+		["All asteroids", "/asteroids"],
+		["Set a viewing place", "/iss"],
+	])("leads from “%s” to %s", async (label, path) => {
+		const router = await open();
+
+		await fireEvent.press(tonight().getByText(label));
+
+		expect(router.getPathname()).toBe(path);
+	});
+
+	it("refreshes everything on a pull", async () => {
+		await save({ loadedAt: evening - hour });
+		await open();
+		await shows("Crew-12");
+		jest.mocked(fetch).mockClear();
+
+		await act(() => tonight().node.props.refreshControl.props.onRefresh());
+
+		for (const path of ["/iss", "/space-weather", "/upcomingLaunches", "/neo"]) expect(requests(path)).toBe(1);
+	});
+});
+
+describe("the ISS pass", () => {
+	it("asks for a place, and downloads no trajectory until there is one", async () => {
+		await open();
+
+		await shows(/^Choose a viewing place/);
+		expect(requests("/iss")).toBe(0);
+		expect(requests("/upcomingLaunches")).toBe(1);
+
+		await act(() => tonight().node.props.refreshControl.props.onRefresh());
+
+		expect(requests("/iss")).toBe(0);
+		expect(requests("/upcomingLaunches")).toBe(2);
+	});
+
+	it("calculates the passes for a saved place, then shows the next one", async () => {
+		await save();
+
+		await open();
+
+		await shows("Tonight");
+		expect(tonight().getByText("Sat, Dec 19, 5:05:45 AM CST")).toBeOnTheScreen();
+		expect(tonight().getByText(/^Look [NESW]{1,2} first\. It peaks \d+° up/)).toBeOnTheScreen();
+		expect(tonight().queryByText("No visible pass is left tonight.")).not.toBeOnTheScreen();
+		expect(requests("/iss")).toBe(1);
+	});
+
+	it("says it is calculating until the passes are ready", async () => {
+		await save();
+		await renderRouter("./src/app", { initialUrl: "/tonight" });
+
+		// The search works in batches between turns of the clock, and none has been taken yet.
+		expect(tonight().getByText("Calculating passes…")).toBeOnTheScreen();
+
+		await shows("Tonight");
+		expect(tonight().queryByText("Calculating passes…")).not.toBeOnTheScreen();
+	});
+
+	it("uses passes saved recently without downloading the trajectory again", async () => {
+		await save({ loadedAt: evening - 5 * hour });
+
+		await open();
+
+		await shows("Tonight");
+		expect(requests("/iss")).toBe(0);
+	});
+
+	it("downloads it again once the saved passes have aged", async () => {
+		await save({ loadedAt: evening - 7 * hour });
+
+		await open();
+
+		await shows("Tonight");
+		await waitFor(() => expect(requests("/iss")).toBe(1));
+	});
+
+	it("says when a pass is under way", async () => {
+		clock = passes[0].start.time + 20_000;
+		await save({ loadedAt: clock });
+
+		await open();
+
+		await shows("Happening now");
+	});
+
+	it("says when the next pass is after tonight", async () => {
+		await save({ loadedAt: evening, saved: [passAt(Date.parse("2026-12-20T00:30:00Z"))] });
+
+		await open();
+
+		await shows("Tomorrow evening");
+		expect(tonight().getByText("No visible pass is left tonight.")).toBeOnTheScreen();
+		expect(tonight().queryByText("Tonight")).not.toBeOnTheScreen();
+	});
+
+	it("names the day of a pass further off", async () => {
+		await save({ loadedAt: evening, saved: [passAt(Date.parse("2026-12-23T00:30:00Z"))] });
+
+		await open();
+
+		await shows("Tuesday, December 22");
+	});
+
+	it("says when there are no visible passes", async () => {
+		await save({ loadedAt: evening, saved: [] });
+
+		await open();
+
+		await shows(/^No visible passes through Sat, Dec 19/);
+	});
+
+	it("says when the trajectory no longer reaches the current time", async () => {
+		clock = end + hour;
+		await save({ loadedAt: clock });
+
+		await open();
+
+		await shows(/doesn’t reach the current time/);
+		expect(tonight().queryByText(/^Look /)).not.toBeOnTheScreen();
+		// A newer one is asked for, however recently the last arrived.
+		await waitFor(() => expect(requests("/iss")).toBe(1));
+	});
+
+	it("warns of an old trajectory, and keeps the saved pass when a newer one can't be loaded", async () => {
+		clock = evening + 5 * day;
+		jest.spyOn(issFeed, "getState").mockReturnValue({ isLoading: false, failed: true });
+		// As the saved trajectory would be five days on, still reaching past the present.
+		await save({ loadedAt: evening, saved: [passAt(clock + hour)], validUntil: end + 10 * day });
+
+		await open();
+
+		await shows(/^Older NASA trajectory, 5 days old/);
+		expect(tonight().getByText(/^Look /)).toBeOnTheScreen();
+		expect(tonight().getByText("Couldn’t refresh the ISS trajectory. Showing the last update.")).toBeOnTheScreen();
+	});
+});
+
+describe("the aurora outlook", () => {
+	const weather = (series: ReturnType<typeof kpSeries>, expiresAtUtc?: string) => {
+		responses["/space-weather"] = makeWeather(series, expiresAtUtc ? { expiresAtUtc } : {});
+	};
+
+	it("shows tonight's peak, and claims nothing about seeing it", async () => {
+		const series = kpSeries("2026-12-19T00:00:00Z", 4);
+		series[2] = kpPeriod(series[2].startsAtUtc, 5.33, "predicted", "G1");
+		weather(series);
+
+		await open();
+
+		await shows("Peak tonight");
+		expect(tonight().getByText("Kp 5.33")).toBeOnTheScreen();
+		expect(tonight().getByText("G1")).toBeOnTheScreen();
+		expect(tonight().getByText("Minor geomagnetic storm")).toBeOnTheScreen();
+		expect(tonight().getByText(/^Predicted for Sat, Dec 19, 12:00 AM CST/)).toBeOnTheScreen();
+		expect(tonight().getByText(/doesn’t say whether aurora can be seen from where you are/)).toBeOnTheScreen();
+	});
+
+	it("says when only the hours left are forecast", async () => {
+		const series = kpSeries("2026-12-19T00:00:00Z", 4);
+		series[0] = kpPeriod(series[0].startsAtUtc, 7, "observed", "G3");
+		weather(series);
+		clock = Date.parse("2026-12-19T04:00:00Z");
+
+		await open();
+
+		await shows("Peak for the rest of tonight");
+		expect(tonight().getByText("Kp 2")).toBeOnTheScreen();
+	});
+
+	it("says when the forecast stops before morning", async () => {
+		weather(kpSeries("2026-12-19T00:00:00Z", 2));
+
+		await open();
+
+		await shows("Peak in the hours forecast");
+		expect(tonight().getByText("The forecast covers only part of the night.")).toBeOnTheScreen();
+	});
+
+	it("says when the forecast doesn't reach tonight", async () => {
+		weather(kpSeries("2026-12-22T00:00:00Z", 2));
+
+		await open();
+
+		await shows("NOAA’s forecast doesn’t cover tonight.");
+	});
+
+	it("drops a forecast that has expired", async () => {
+		weather(kpSeries("2026-12-19T00:00:00Z", 4), "2026-12-19T01:00:00Z");
+
+		await open();
+
+		await shows(/forecast has expired/);
+		expect(tonight().queryByText(/^Kp \d/)).not.toBeOnTheScreen();
+	});
+
+	it("says when there is no forecast", async () => {
+		responses["/space-weather"] = { schemaVersion: 1, aurora: null, geomagnetic: null };
+
+		await open();
+
+		await shows("NOAA’s geomagnetic forecast is unavailable right now.");
+	});
+});
+
+describe("launches before morning", () => {
+	it("lists them, with the credit, and opens one", async () => {
+		const router = await open();
+
+		await shows("Crew-12");
+		expect(tonight().queryByText("Transporter-20")).not.toBeOnTheScreen();
+		expect(tonight().getByText("Data by RocketLaunch.Live")).toBeOnTheScreen();
+
+		await fireEvent.press(tonight().getByText("Crew-12"));
+
+		expect(router.getPathname()).toBe("/launches/1");
+		expect(await screen.findByText("Share launch")).toBeOnTheScreen();
+	});
+
+	it("shows the next launch and its date when there are none", async () => {
+		const vague: Launch[] = [makeLaunch({ id: 3, name: "Neutron", date_str: "Q1 2027", sort_date: "1797670800" })];
+		responses["/upcomingLaunches"] = { launches: { result: vague } };
+
+		await open();
+
+		await shows(/^No launch has a time set before Sat, Dec 19, 6:00 AM CST/);
+		expect(tonight().getByText("Neutron")).toBeOnTheScreen();
+		expect(tonight().getByText("Q1 2027 · Time TBD")).toBeOnTheScreen();
+	});
+
+	it("says when nothing is listed at all", async () => {
+		responses["/upcomingLaunches"] = { launches: { result: [] } };
+
+		await open();
+
+		await shows("No upcoming launches are listed right now.");
+	});
+});
+
+describe("the closest asteroid", () => {
+	it("picks the nearest from the feed", async () => {
+		await open();
+
+		await shows("Near one");
+		expect(tonight().getByText("Misses Earth by 900,000 mi")).toBeOnTheScreen();
+		expect(tonight().queryByText("Far one")).not.toBeOnTheScreen();
+	});
+});
+
+describe("a screen left open", () => {
+	it("moves on to the next night at 06:00", async () => {
+		clock = Date.parse("2026-12-19T11:59:59Z");
+		await open();
+		await shows(/^Tonight is Fri, Dec 18/);
+		await shows(/^No launch has a time set/);
+
+		responses["/upcomingLaunches"] = {
+			launches: { result: [makeLaunch({ id: 2, name: "Transporter-20", t0: "2026-12-19T15:00:00Z" })] },
+		};
+		clock += 2_000;
+		await act(() => jest.advanceTimersByTimeAsync(1_000));
+
+		await shows(/^Tonight is Sat, Dec 19, 6:00 PM CST/);
+	});
+});
+
+describe("a part that can't load", () => {
+	const failed = { isLoading: false, failed: true };
+	const parts: [string, Feed<unknown>][] = [
+		["ISS trajectory", issFeed],
+		["geomagnetic forecast", spaceWeatherFeed],
+		["launch schedule", launchesFeed],
+		["asteroid feed", neoFeed],
+	];
+	const content = {
+		"ISS trajectory": /^Look /,
+		"geomagnetic forecast": "Kp 2",
+		"launch schedule": "Crew-12",
+		"asteroid feed": "Near one",
+	};
+
+	it.each(parts)("leaves the others showing when it is the %s", async (subject, broken) => {
+		jest.spyOn(broken, "getState").mockReturnValue(failed);
+		await save();
+
+		await open();
+
+		await shows(`The ${subject} is unavailable right now.`);
+		expect(tonight().getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+		for (const [other, text] of Object.entries(content)) {
+			if (other !== subject) await shows(text);
+		}
+	});
+
+	it("can be tried again", async () => {
+		await open();
+		responses["/neo"] = new Error("offline");
+		await act(() => neoFeed.refresh());
+		await shows("Couldn’t refresh the asteroid feed. Showing the last update.");
+		expect(tonight().getByText("Near one")).toBeOnTheScreen();
+
+		responses["/neo"] = { data: { near_earth_objects: [asteroid("Another", "100000", true)] } };
+		await fireEvent.press(tonight().getByRole("button", { name: "Try again" }));
+
+		await shows("Another");
+		expect(tonight().getByText("Potentially hazardous")).toBeOnTheScreen();
+		expect(tonight().queryByText(/^Couldn’t refresh/)).not.toBeOnTheScreen();
+	});
+});

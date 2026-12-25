@@ -1,21 +1,8 @@
 import { useFeed } from "@/api/feed";
 import { neoFeed } from "@/api/feeds";
-import type { NearEarthObject } from "@/api/models";
 import { FeedScreen } from "@/components/feed-screen";
 import { SimpleList } from "@/components/simple-list";
-import { diameter, missDistance } from "@/lib/asteroids";
-import { formatWhole } from "@/lib/format";
-
-function describe(object: NearEarthObject): string {
-	const distance = missDistance(object);
-	const size = diameter(object);
-	return [
-		Number.isFinite(distance) ? `Misses Earth by ${formatWhole(distance)} mi` : "Miss distance unknown",
-		size && `${size} across`,
-	]
-		.filter(Boolean)
-		.join("\n");
-}
+import { describeObject, missDistance } from "@/lib/asteroids";
 
 export default function AsteroidsScreen() {
 	const state = useFeed(neoFeed);
@@ -33,7 +20,7 @@ export default function AsteroidsScreen() {
 						.map((object, index) => ({
 							key: object.id ?? String(index),
 							title: object.name || "Unnamed object",
-							detail: describe(object),
+							detail: describeObject(object),
 							flag: object.is_potentially_hazardous_asteroid ? "Potentially hazardous" : undefined,
 						}))}
 				/>

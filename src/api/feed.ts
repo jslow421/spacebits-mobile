@@ -79,12 +79,14 @@ export function createFeed<T>(
 	};
 }
 
-export function useFeed<T>(feed: Feed<T>): FeedState<T> {
+/** Passing `enabled: false` follows the feed without loading it. */
+export function useFeed<T>(feed: Feed<T>, { enabled = true } = {}): FeedState<T> {
 	const state = useSyncExternalStore(feed.subscribe, feed.getState, feed.getState);
 
 	// Only the screen in front loads anything. The tabs behind it stay mounted, and one of their feeds is large.
 	useFocusEffect(
 		useCallback(() => {
+			if (!enabled) return;
 			feed.refreshIfStale();
 			const timer = setInterval(() => feed.refreshIfStale(), staleCheckMs);
 			const subscription = AppState.addEventListener("change", (status) => {
@@ -94,7 +96,7 @@ export function useFeed<T>(feed: Feed<T>): FeedState<T> {
 				clearInterval(timer);
 				subscription.remove();
 			};
-		}, [feed]),
+		}, [feed, enabled]),
 	);
 
 	return state;
