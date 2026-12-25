@@ -5,8 +5,10 @@ import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from "rea
 import { useFeed } from "@/api/feed";
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
+import { BellButton } from "@/components/bell-button";
 import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
+import { ReminderStatus } from "@/components/reminder-status";
 import { useNow } from "@/components/use-now";
 import { WEB_URL } from "@/config";
 import { formatDayAndTime, formatUtc } from "@/lib/format";
@@ -19,7 +21,10 @@ import {
 	parseTime,
 	windowOpening,
 } from "@/lib/launches";
+import { launchAnchor, type Followed } from "@/lib/reminders";
 import { rocketImage } from "@/lib/rocket-image";
+import { useReminders } from "@/reminders/store";
+import { turnOffReminder } from "@/reminders/toggle";
 import { colors } from "@/theme";
 
 function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -64,6 +69,7 @@ function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
 	const opens = windowOpening(launch);
 	const site = launchSite(launch);
 	const forecast = weather(launch);
+	const isFollowed = useReminders().followed.some(({ id }) => id === launch.id);
 	// A window that opens and closes at liftoff would only repeat it.
 	const isInstant = time !== undefined && parseTime(launch.win_open) === time && parseTime(launch.win_close) === time;
 
@@ -83,6 +89,14 @@ function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
 					{time !== undefined && <CountdownTimer until={time} now={now} />}
 					{opens !== undefined && opens > now && <CountdownTimer until={opens} now={now} target="window" />}
 				</>
+			)}
+			{(isFollowed || !hasPassed(launch, now)) && (
+				<ReminderStatus
+					id={launch.id}
+					anchor={launchAnchor(launch)}
+					now={now}
+					control={<BellButton launch={launch} now={now} />}
+				/>
 			)}
 			<View style={styles.facts}>
 				{time === undefined && <Fact label="Liftoff" value={`${launch.date_str || "Date TBD"}, time TBD`} />}
@@ -112,10 +126,35 @@ function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
 	);
 }
 
+/** A followed launch that the feed no longer holds, so there's still a way to see and stop its alerts. */
+function UnlistedLaunch({ entry, now }: { entry: Followed; now: number }) {
+	return (
+		<>
+			<Text style={styles.title} accessibilityRole="header">
+				{entry.title}
+			</Text>
+			<Text style={styles.subtitle}>
+				This launch isn’t in the current schedule, which only holds the next few.
+			</Text>
+			<ReminderStatus
+				id={entry.id}
+				now={now}
+				isListed={false}
+				control={
+					<Pressable accessibilityRole="button" onPress={() => void turnOffReminder(entry.id)} hitSlop={12}>
+						<Text style={styles.turnOff}>Turn off</Text>
+					</Pressable>
+				}
+			/>
+		</>
+	);
+}
+
 export default function LaunchScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const state = useFeed(launchesFeed);
 	const now = useNow();
+	const entry = useReminders().followed.find((candidate) => String(candidate.id) === id);
 
 	return (
 		<>
@@ -128,6 +167,7 @@ export default function LaunchScreen() {
 					if (state.isLoading) {
 						return <ActivityIndicator accessibilityLabel="Loading the launch" color={colors.accent} />;
 					}
+					if (entry) return <UnlistedLaunch entry={entry} now={now} />;
 					return (
 						<Text style={styles.subtitle}>
 							{state.failed
@@ -169,4 +209,5 @@ const styles = StyleSheet.create({
 	},
 	pressed: { opacity: 0.8 },
 	shareText: { color: colors.background, fontSize: 16, fontWeight: "600" },
+	turnOff: { color: colors.accent, fontSize: 15, fontWeight: "600" },
 });

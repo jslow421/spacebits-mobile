@@ -2,7 +2,7 @@
 	"name": "spacebits-mobile",
 	"version": "1.0.0",
 	"private": true,
-	"main": "expo-router/entry",
+	"main": "index.ts",
 	"scripts": {
 		"start": "expo start",
 		"android": "expo start --android",
@@ -13,16 +13,20 @@
 		"test": "jest"
 	},
 	"dependencies": {
+		"@react-native-async-storage/async-storage": "2.2.0",
 		"expo": "~58.1.5",
+		"expo-background-task": "~58.0.16",
 		"expo-constants": "~58.0.16",
 		"expo-font": "~58.0.12",
 		"expo-image": "~58.0.19",
 		"expo-linking": "~58.0.18",
+		"expo-notifications": "~58.1.12",
 		"expo-router": "~58.1.2",
 		"expo-splash-screen": "~58.0.16",
 		"expo-status-bar": "~58.0.6",
 		"expo-symbols": "~58.0.5",
 		"expo-system-ui": "~58.0.7",
+		"expo-task-manager": "~58.0.17",
 		"expo-web-browser": "~58.1.0",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
@@ -55,6 +59,9 @@
 		"moduleNameMapper": {
 			"^@/assets/(.*)$": "<rootDir>/assets/$1",
 			"^@/(.*)$": "<rootDir>/src/$1"
-		}
+		},
+		"setupFiles": [
+			"<rootDir>/__tests__/helpers/setup.ts"
+		]
 	}
 }
