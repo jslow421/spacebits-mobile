@@ -36,6 +36,13 @@ export function launchDay(launch: Launch): string {
 
 const formatClock = (timestamp: number) => formatLocal(timestamp, { hour: "numeric", minute: "2-digit" });
 
+/** The day and time in full, as far as they are known. */
+export function launchWhen(launch: Launch, now: number): string {
+	const opens = windowOpening(launch);
+	if (opens !== undefined) return `Window ${opens > now ? "opens" : "opened"} ${formatDayAndTime(opens)}`;
+	return `${launchDay(launch)} · ${launchTime(launch, now)}`;
+}
+
 /** The liftoff time, or else when the window opens, marked so that it isn't read as liftoff. */
 export function launchTime(launch: Launch, now: number): string {
 	const liftoff = parseTime(launch.t0);

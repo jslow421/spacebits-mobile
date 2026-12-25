@@ -1,4 +1,5 @@
 import { isIssFeed, type IssFeed } from "@/lib/iss/feed";
+import { isWeatherFeed, type WeatherFeed } from "@/lib/space-weather";
 
 import { createFeed } from "./feed";
 import type { LaunchesResponse, NeoResponse, PeopleResponse } from "./models";
@@ -12,6 +13,8 @@ export const neoFeed = createFeed<NeoResponse>("/neo", (data) => Array.isArray(d
 });
 
 export const peopleFeed = createFeed<PeopleResponse>("/people", (data) => Array.isArray(data?.people));
+
+export const spaceWeatherFeed = createFeed<WeatherFeed>("/space-weather", isWeatherFeed);
 
 // About 600 KB, sent uncompressed, and NASA issues a new trajectory only every few days.
 export const issFeed = createFeed<IssFeed>("/iss", isIssFeed, { staleAfterMs: 60 * 60_000 });
