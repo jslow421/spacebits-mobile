@@ -9,6 +9,7 @@ import type { Launch } from "@/api/models";
 import { BellButton } from "@/components/bell-button";
 import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
+import { ResultsLink } from "@/components/results-link";
 import { UnlistedReminders } from "@/components/unlisted-reminders";
 import { useNow } from "@/components/use-now";
 import { launchDay, launchTime, launchWhen } from "@/lib/format";
@@ -93,6 +94,7 @@ export default function LaunchesScreen() {
 							</View>
 						)}
 						<UnlistedReminders launches={launches} now={now} />
+						<ResultsLink />
 						<Text style={styles.footnote}>
 							Exact times are in your time zone. Schedules change often.{" "}
 							<Text

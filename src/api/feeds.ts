@@ -2,10 +2,15 @@ import { isIssFeed, type IssFeed } from "@/lib/iss/feed";
 import { isWeatherFeed, type WeatherFeed } from "@/lib/space-weather";
 
 import { createFeed } from "./feed";
-import type { LaunchesResponse, NeoResponse, PeopleResponse } from "./models";
+import type { LaunchesResponse, LaunchResultsResponse, NeoResponse, PeopleResponse } from "./models";
 
 export const launchesFeed = createFeed<LaunchesResponse>("/upcomingLaunches", (data) =>
 	Array.isArray(data?.launches?.result),
+);
+
+export const launchResultsFeed = createFeed<LaunchResultsResponse>(
+	"/launch-results",
+	(data) => typeof data?.updated_at === "string" && Array.isArray(data.launches),
 );
 
 export const neoFeed = createFeed<NeoResponse>("/neo", (data) => Array.isArray(data?.data?.near_earth_objects), {

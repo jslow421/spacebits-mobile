@@ -24,6 +24,8 @@ export const formatDayAndTime = (timestamp: number) =>
 		minute: "2-digit",
 		timeZoneName: "short",
 	});
+export const formatDate = (timestamp: number) =>
+	formatLocal(timestamp, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 export const formatUtc = (timestamp: number) => `${utc.format(timestamp)} UTC`;
 export const formatWhole = (value: number) => wholeNumber.format(value);
 
