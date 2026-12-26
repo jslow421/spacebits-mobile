@@ -28,8 +28,13 @@ The app opens on the Tonight tab, one local answer for the coming night. Tonight
 - **Aurora outlook**: the highest Kp forecast for what is left of the night, from `/space-weather`, worked out as on the website. Kp describes the whole planet, so it says nothing about the chance of seeing aurora from any one place.
 - **Launches before morning**: those with a liftoff time or window before 06:00. A launch that only has a date isn't placed in the night. With none to list, the next launch is shown instead.
 - **Closest asteroid** in today's near-Earth object feed.
+- **Ping Voyager**, the way into the simulation below, saying when the last ping arrives.
 
 Each part loads and fails on its own, and a pull reloads all of them (on the web, a Refresh button does). Nothing fetches the ISS trajectory until a place is saved. After that, because this screen opens with the app, it is downloaded again only once the last one is over six hours old, or no longer reaches the present.
+
+## Launch results
+
+“Launch results” on the Launches tab lists up to 20 recent launches and how each one went, from `/launch-results`. Outcomes are collected hourly. The screen shows when that last happened, and warns once it was more than three hours ago. The ids differ from the schedule's, so a launch there isn't matched to its result.
 
 ## Launch reminders
 
@@ -86,6 +91,14 @@ What to expect:
 
 This added native modules (`expo-sensors` and `expo-keep-awake`), so development builds made before it need rebuilding.
 
+## Ping Voyager
+
+A simulation: **nothing is transmitted**. Open it from the Tonight tab. “Send ping” starts a countdown as long as a radio signal would take to reach Voyager 1, about 24 hours, and a local notification says when it arrives. One ping is in flight at a time, and it's kept on the phone.
+
+The distance and signal time are NASA/JPL Horizons estimates from `/deep-space`, shown with their date. One more than 36 hours old is marked out of date. After seven days it's hidden and no ping can be sent. The arrival time is fixed when the ping is sent.
+
+Without notification permission, and in a browser, a ping can still be sent but no alert comes. Without exact alarms on Android, the alert may be late.
+
 ## Home screen widget
 
 On iOS and Android, a widget shows the next launch: the mission, the vehicle and provider where there's room, and the day and time in the phone's time zone, never a countdown. A launch with only a window says when the window opens, and one with only a date shows the date, until that day, month or quarter is over everywhere. Tapping it opens that launch.
@@ -94,7 +107,7 @@ What to expect:
 
 - **It needs a development build** (`npx expo run:ios` or `npx expo run:android`). Expo Go has no widgets, and neither does the web. Adding this feature added native code, so development builds made before it need rebuilding. Signing an iOS build for a phone takes an Apple team that can create the app group that the app and the widget share.
 - Until the app has loaded the schedule, the widget asks you to open it.
-- The app writes the widget each time it loads the schedule. While the app is closed, the background task fetches the schedule for it if it was last written over an hour ago. There's no telling whether a widget has been placed, so on phones the task is now always registered. With no bells or pass alerts on, the system is asked to run it at most hourly rather than every 15 minutes.
+- The app writes the widget each time it loads the schedule. While the app is closed, the background task fetches the schedule for it if it was last written over an hour ago. There's no telling whether a widget has been placed, so on phones the task is now always registered. With no bells or pass alerts on and no Voyager ping on its way, the system is asked to run it at most hourly rather than every 15 minutes. That slower pace is only set while the app is in use, so if the last of them ends with the app closed, the task stays at 15 minutes until the app is next opened.
 - **On iOS the widget moves on by itself.** It's told in advance what to show as each listed time or date passes. A change to the schedule still has to be loaded by the app.
 - **On Android it shows what was last written**, so a launch can stay on it after its time until the next refresh.
 - Background refresh is as best effort as it is for launch reminders, so either platform can be hours behind. On iOS there is none on the simulator, or after the app is swiped away.
@@ -137,7 +150,8 @@ The app talks to `https://api.spacebits.net` with no setup. To point it elsewher
 | `src/lib/iss/`    | ISS trajectory, passes, alerts, pointing  |
 | `src/reminders/`  | Saved bells, notifications and background |
 | `src/iss/`        | Saved place, passes and pass alerts       |
+| `src/voyager/`    | The saved Voyager ping and its alert      |
 | `src/widget/`     | Home screen widget layouts and updates    |
 | `__tests__/`      | Jest tests                                |
 
-Launch data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live).
+Launch schedule data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live). Launch results are from [The Space Devs](https://thespacedevs.com).

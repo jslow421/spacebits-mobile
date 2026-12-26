@@ -3,6 +3,7 @@ import * as TaskManager from "expo-task-manager";
 
 import { issFeed, launchesFeed } from "@/api/feeds";
 import { getIssState, loadIss, refetchAfter, syncPassAlerts, updateForecast } from "@/iss/store";
+import { getPingState, loadPing, syncPing } from "@/voyager/store";
 import { isWidgetDue, updateWidget } from "@/widget/update";
 
 import { remindersSupported } from "./notifications";
@@ -42,11 +43,20 @@ async function refreshPasses(): Promise<boolean> {
 	return fetched && calculated && synced;
 }
 
-/** Picks up schedule and trajectory changes while the app is closed. */
+/** A ping never moves, so this only puts its alert back if the system lost it. */
+async function refreshPing(): Promise<boolean> {
+	await loadPing();
+	return getPingState().ping ? syncPing() : true;
+}
+
+/**
+ * Picks up schedule and trajectory changes while the app is closed. It leaves its own registration as it is,
+ * even with nothing left to run for, since changing that loses the run. The app does so when next in use.
+ */
 export async function refreshInBackground(): Promise<BackgroundTask.BackgroundTaskResult> {
 	const { Success, Failed } = BackgroundTask.BackgroundTaskResult;
 	// Side by side, so that a failure or a slow server on one side doesn't hold up the other.
-	const results = await Promise.all([attempt(refreshLaunches), attempt(refreshPasses)]);
+	const results = await Promise.all([attempt(refreshLaunches), attempt(refreshPasses), attempt(refreshPing)]);
 	return results.every(Boolean) ? Success : Failed;
 }
 

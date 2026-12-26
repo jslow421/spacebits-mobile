@@ -9,6 +9,7 @@ import { BellButton } from "@/components/bell-button";
 import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
 import { ReminderStatus } from "@/components/reminder-status";
+import { ResultsLink } from "@/components/results-link";
 import { useNow } from "@/components/use-now";
 import { WEB_URL } from "@/config";
 import { formatDayAndTime, formatUtc } from "@/lib/format";
@@ -83,7 +84,12 @@ function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
 				<Text style={styles.subtitle}>{launchSubtitle(launch)}</Text>
 			</View>
 			{hasPassed(launch, now) ? (
-				<Text style={styles.passed}>The scheduled time has passed. The result isn’t in this feed.</Text>
+				<>
+					<Text style={styles.passed}>
+						The scheduled time has passed. Look for the outcome in the launch results.
+					</Text>
+					<ResultsLink />
+				</>
 			) : (
 				<>
 					{time !== undefined && <CountdownTimer until={time} now={now} />}
@@ -146,6 +152,7 @@ function UnlistedLaunch({ entry, now }: { entry: Followed; now: number }) {
 					</Pressable>
 				}
 			/>
+			{entry.anchor && entry.anchor.time <= now && <ResultsLink />}
 		</>
 	);
 }
@@ -169,11 +176,14 @@ export default function LaunchScreen() {
 					}
 					if (entry) return <UnlistedLaunch entry={entry} now={now} />;
 					return (
-						<Text style={styles.subtitle}>
-							{state.failed
-								? "This launch isn’t in the last update."
-								: "This launch is no longer on the schedule."}
-						</Text>
+						<>
+							<Text style={styles.subtitle}>
+								{state.failed
+									? "This launch isn’t in the last update."
+									: "This launch is no longer on the schedule."}
+							</Text>
+							<ResultsLink />
+						</>
 					);
 				}}
 			</FeedScreen>

@@ -8,6 +8,8 @@ import { useAppActive } from "@/components/use-app-active";
 import { usePassSync } from "@/iss/runtime";
 import { useIssState } from "@/iss/store";
 import { alertPassStart, isPassAlert } from "@/lib/iss/alerts";
+import { isPingAlert } from "@/lib/voyager";
+import { usePingInFlight, usePingSync } from "@/voyager/runtime";
 import { watchWidgetFeed, widgetSupported } from "@/widget/update";
 
 import { alertsInterval, setBackgroundRefresh, widgetInterval } from "./background";
@@ -44,17 +46,19 @@ function useReminderSync() {
 }
 
 /**
- * The background task runs while either launch reminders or pass alerts are on. Where there can be a widget it
- * also runs without them, less often, as there's no telling whether one has been placed.
+ * The background task runs while launch reminders or pass alerts are on, or a ping is on its way. Where there
+ * can be a widget it also runs without any of them, less often, as there's no telling whether one has been
+ * placed.
  */
 function useBackgroundRegistration() {
 	const reminders = useReminders();
 	const passes = useIssState();
+	const ping = usePingInFlight();
 	const active = useAppActive();
-	const hasAlerts = reminders.followed.length > 0 || passes.alertsOn;
-	// Turning it down or off has to wait until both are known to be off, and until the app is in use. The task
+	const hasAlerts = reminders.followed.length > 0 || passes.alertsOn || ping.isInFlight;
+	// Turning it down or off has to wait until all three are known to be off, and until the app is in use. The task
 	// can drop the last bell itself, and changing its registration while it runs loses or cancels that run.
-	const isKnown = reminders.isLoaded && passes.isLoaded;
+	const isKnown = reminders.isLoaded && passes.isLoaded && ping.isLoaded;
 	const minutes = hasAlerts ? alertsInterval : widgetSupported() ? widgetInterval : undefined;
 
 	useEffect(() => {
@@ -68,14 +72,17 @@ function open(router: ReturnType<typeof useRouter>, response: Notifications.Noti
 	const { date, request } = response.notification;
 	const id = request.content.data?.launchId;
 	const isPass = isPassAlert(request.identifier);
-	if (typeof id !== "number" && !isPass) return;
+	const isPing = isPingAlert(request.identifier);
+	if (typeof id !== "number" && !isPass && !isPing) return;
 	// A cold start can report the same tap both as the last response and to the listener.
 	const tap = `${request.identifier} ${date}`;
 	if (tap === opened) return;
 	opened = tap;
 	// The system remembers the last tap, and would otherwise report it again on the next start.
 	Notifications.clearLastNotificationResponse();
-	if (isPass) {
+	if (isPing) {
+		router.navigate("/tonight/voyager", { withAnchor: true });
+	} else if (isPass) {
 		const start = alertPassStart(request.identifier);
 		router.navigate({ pathname: "/iss/guide", params: { start } }, { withAnchor: true });
 	} else {
@@ -110,6 +117,7 @@ export function useReminderRuntime() {
 	useReminderSync();
 	useWidgetSync();
 	usePassSync();
+	usePingSync();
 	useBackgroundRegistration();
 	useOpenFromNotification();
 }

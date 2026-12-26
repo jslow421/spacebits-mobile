@@ -8,13 +8,13 @@ const units = ["days", "hours", "minutes", "seconds"] as const;
 interface Props {
 	until: number;
 	now: number;
-	/** What `until` is: liftoff, or only the opening of the launch window. */
-	target?: "liftoff" | "window";
+	/** What `until` is: liftoff, only the opening of the launch window, or a ping's arrival. */
+	target?: "liftoff" | "window" | "arrival";
 }
 
 export function CountdownTimer({ until, now, target = "liftoff" }: Props) {
 	const left = countdown(until, now);
-	const lead = target === "window" ? "Launch window opens in" : "Launches in";
+	const lead = { liftoff: "Launches in", window: "Launch window opens in", arrival: "Arrives in" }[target];
 	return (
 		<View
 			accessible

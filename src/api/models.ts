@@ -49,3 +49,25 @@ export interface NeoResponse {
 export interface PeopleResponse {
 	people: { name: string; craft: string }[];
 }
+
+export interface LaunchResult {
+	id: string;
+	name: string;
+	mission: string | null;
+	launched_at: string;
+	/** "success", "partial_failure", "failure", "in_flight" or "unconfirmed". Others may be added. */
+	outcome: string;
+	provider: string | null;
+	vehicle: string | null;
+	pad: string | null;
+	location: string | null;
+	orbit: string | null;
+	mission_description: string | null;
+	failure_reason: string | null;
+}
+
+export interface LaunchResultsResponse {
+	updated_at: string;
+	/** Newest first. */
+	launches: LaunchResult[];
+}
