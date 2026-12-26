@@ -9,6 +9,7 @@ export default function LaunchesLayout() {
 	return (
 		<TabStack>
 			<Stack.Screen name="index" options={{ title: "Launches", headerLargeTitle: true }} />
+			<Stack.Screen name="results" options={{ title: "Results" }} />
 			<Stack.Screen name="[id]" options={{ title: "" }} />
 		</TabStack>
 	);

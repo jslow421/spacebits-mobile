@@ -31,6 +31,10 @@ The app opens on the Tonight tab, one local answer for the coming night. Tonight
 
 Each part loads and fails on its own, and a pull reloads all of them (on the web, a Refresh button does). Nothing fetches the ISS trajectory until a place is saved. After that, because this screen opens with the app, it is downloaded again only once the last one is over six hours old, or no longer reaches the present.
 
+## Launch results
+
+“Launch results” on the Launches tab lists up to 20 recent launches and how each one went, from `/launch-results`. Outcomes are collected hourly. The screen shows when that last happened, and warns once it was more than three hours ago. The ids differ from the schedule's, so a launch there isn't matched to its result.
+
 ## Launch reminders
 
 Each launch has a bell. Turning it on sets alerts 24 hours, 1 hour and 10 minutes before liftoff. When there's no exact liftoff time yet, they count back from the opening of the launch window, and say so. They are local notifications: there is no push server and no account. The app asks for permission the first time a bell is turned on.
@@ -125,4 +129,4 @@ The app talks to `https://api.spacebits.net` with no setup. To point it elsewher
 | `src/iss/`        | Saved place, passes and pass alerts       |
 | `__tests__/`      | Jest tests                                |
 
-Launch data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live).
+Launch schedule data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live). Launch results are from [The Space Devs](https://thespacedevs.com).
