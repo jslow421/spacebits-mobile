@@ -53,6 +53,10 @@ What to expect:
 
 Try them in a development build (`npx expo run:ios` or `npx expo run:android`). Expo Go can't run the background task, and doesn't use this app's Android permissions.
 
+## People in space
+
+The People tab lists everyone in orbit by station, with their agency and nationality, how long they've been on this flight and their days in space across all flights. The days on this flight are whole days since launch, counted on the phone. The career total comes from the API and is as of its last snapshot, though it's never shown as less than the current flight. Anything the API doesn't give is left out.
+
 ## ISS pass alerts
 
 The ISS tab lists the passes of the space station that should be visible from one viewing place: when to look, where it appears, how high it gets and where it goes. Set the place from the device's location or by typing coordinates. One switch then sets an alert 10 minutes before each pass. As with launches, these are local notifications, and the app asks for permission when the switch is first turned on.
