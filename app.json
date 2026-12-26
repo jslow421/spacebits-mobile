@@ -9,9 +9,11 @@
 		"userInterfaceStyle": "dark",
 		"backgroundColor": "#06090f",
 		"ios": {
+			"bundleIdentifier": "net.spacebits.mobile",
 			"supportsTablet": true
 		},
 		"android": {
+			"package": "net.spacebits.mobile",
 			"adaptiveIcon": {
 				"foregroundImage": "./assets/adaptive-icon.png",
 				"backgroundColor": "#06090f"
@@ -57,7 +59,31 @@
 					"motionUsagePermission": false
 				}
 			],
-			["expo-sensors", { "motionPermission": false }]
+			["expo-sensors", { "motionPermission": false }],
+			[
+				"expo-widgets",
+				{
+					"enableAndroid": true,
+					"widgets": [
+						{
+							"name": "NextLaunch",
+							"displayName": "Next launch",
+							"description": "The next rocket launch and its local time.",
+							"ios": {
+								"supportedFamilies": ["systemSmall", "systemMedium"],
+								"initialLayout": "./src/widget/next-launch.ios.tsx"
+							},
+							"android": {
+								"minWidth": 110,
+								"minHeight": 110,
+								"targetCellWidth": 4,
+								"targetCellHeight": 2,
+								"initialLayout": "./src/widget/next-launch.android.tsx"
+							}
+						}
+					]
+				}
+			]
 		],
 		"experiments": {
 			"typedRoutes": true,

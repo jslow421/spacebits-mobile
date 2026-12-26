@@ -52,10 +52,13 @@ export function nextLaunch(launches: Launch[], now: number): Launch | undefined 
 	return dated[0] ?? upcoming[0];
 }
 
+/** How long a window with no closing time is taken to stay open. */
+export const windowLasts = 24 * 60 * 60_000;
+
 /** A window with no closing time counts as over a day after it opened, as it does for the bells. */
 export function isStale(launch: Launch, now: number): boolean {
 	const opens = windowOpening(launch);
-	return !launch.win_close && opens !== undefined && opens <= now - 24 * 60 * 60_000;
+	return !launch.win_close && opens !== undefined && opens <= now - windowLasts;
 }
 
 /**

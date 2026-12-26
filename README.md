@@ -103,6 +103,20 @@ The distance and signal time are NASA/JPL Horizons estimates from `/deep-space`,
 
 Without notification permission, and in a browser, a ping can still be sent but no alert comes. Without exact alarms on Android, the alert may be late.
 
+## Home screen widget
+
+On iOS and Android, a widget shows the next launch: the mission, the vehicle and provider where there's room, and the day and time in the phone's time zone, never a countdown. A launch with only a window says when the window opens, and one with only a date shows the date, until that day, month or quarter is over everywhere. Tapping it opens that launch.
+
+What to expect:
+
+- **It needs a development build** (`npx expo run:ios` or `npx expo run:android`). Expo Go has no widgets, and neither does the web. Adding this feature added native code, so development builds made before it need rebuilding. Signing an iOS build for a phone takes an Apple team that can create the app group that the app and the widget share.
+- Until the app has loaded the schedule, the widget asks you to open it.
+- The app writes the widget each time it loads the schedule. While the app is closed, the background task fetches the schedule for it if it was last written over an hour ago. There's no telling whether a widget has been placed, so on phones the task is now always registered. With no bells or pass alerts on and no Voyager ping on its way, the system is asked to run it at most hourly rather than every 15 minutes. That slower pace is only set while the app is in use, so if the last of them ends with the app closed, the task stays at 15 minutes until the app is next opened.
+- **On iOS the widget moves on by itself.** It's told in advance what to show as each listed time or date passes. A change to the schedule still has to be loaded by the app.
+- **On Android it shows what was last written**, so a launch can stay on it after its time until the next refresh.
+- Background refresh is as best effort as it is for launch reminders, so either platform can be hours behind. On iOS there is none on the simulator, or after the app is swiped away.
+- The small size on iOS leaves out the vehicle and provider. Android doesn't say how big a widget is, so it has one layout: make it two cells wide for the small size. A long mission name is cut to one line there. Large text settings can cut off the bottom lines.
+
 ## Check it
 
 ```sh
@@ -141,6 +155,7 @@ The app talks to `https://api.spacebits.net` with no setup. To point it elsewher
 | `src/reminders/`  | Saved bells, notifications and background |
 | `src/iss/`        | Saved place, passes and pass alerts       |
 | `src/voyager/`    | The saved Voyager ping and its alert      |
+| `src/widget/`     | Home screen widget layouts and updates    |
 | `__tests__/`      | Jest tests                                |
 
 Launch schedule data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live). Launch results are from [The Space Devs](https://thespacedevs.com).

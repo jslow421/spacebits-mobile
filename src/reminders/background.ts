@@ -4,18 +4,27 @@ import * as TaskManager from "expo-task-manager";
 import { issFeed, launchesFeed } from "@/api/feeds";
 import { getIssState, loadIss, refetchAfter, syncPassAlerts, updateForecast } from "@/iss/store";
 import { getPingState, loadPing, syncPing } from "@/voyager/store";
+import { isWidgetDue, updateWidget } from "@/widget/update";
 
 import { remindersSupported } from "./notifications";
 import { getReminderState, loadReminders, syncReminders } from "./store";
 
 export const backgroundTaskName = "spacebits.launch-reminders";
+// The fewest minutes between runs: for alerts, the shortest allowed, and for a widget alone, fewer wake-ups.
+export const alertsInterval = 15;
+export const widgetInterval = 60;
 
 async function refreshLaunches(): Promise<boolean> {
-	await loadReminders();
-	if (!getReminderState().followed.length) return true;
+	// Bells that can't be read make this a failure, but are no reason to leave the widget behind.
+	const isRead = await attempt(() => loadReminders().then(() => true));
+	const isFollowing = getReminderState().followed.length > 0;
+	if (!isFollowing && !(await isWidgetDue())) return isRead;
 	await launchesFeed.refresh();
 	if (launchesFeed.getState().failed) return false;
-	return syncReminders();
+	// Alerts before the widget, in case the system cuts the task short.
+	const synced = !isFollowing || (await syncReminders());
+	const written = await updateWidget();
+	return isRead && synced && written;
 }
 
 async function refreshPasses(): Promise<boolean> {
@@ -40,22 +49,14 @@ async function refreshPing(): Promise<boolean> {
 	return getPingState().ping ? syncPing() : true;
 }
 
-/** Once a ping has arrived there may be nothing to run for, and nobody opening the app to say so. */
-async function stopAfterArrival(): Promise<boolean> {
-	const { ping } = getPingState();
-	const reminders = getReminderState();
-	const passes = getIssState();
-	const isIdle = reminders.isLoaded && !reminders.followed.length && passes.isLoaded && !passes.alertsOn;
-	if (ping && ping.arrivesAt <= Date.now() && isIdle) await setBackgroundRefresh(false);
-	return true;
-}
-
-/** Picks up schedule and trajectory changes while the app is closed. */
+/**
+ * Picks up schedule and trajectory changes while the app is closed. It leaves its own registration as it is,
+ * even with nothing left to run for, since changing that loses the run. The app does so when next in use.
+ */
 export async function refreshInBackground(): Promise<BackgroundTask.BackgroundTaskResult> {
 	const { Success, Failed } = BackgroundTask.BackgroundTaskResult;
 	// Side by side, so that a failure or a slow server on one side doesn't hold up the other.
 	const results = await Promise.all([attempt(refreshLaunches), attempt(refreshPasses), attempt(refreshPing)]);
-	await attempt(stopAfterArrival);
 	return results.every(Boolean) ? Success : Failed;
 }
 
@@ -71,12 +72,32 @@ async function attempt(refresh: () => Promise<boolean>): Promise<boolean> {
 // The system can start the app just to run this, so it has to be defined as soon as the bundle loads.
 TaskManager.defineTask(backgroundTaskName, refreshInBackground);
 
-export async function setBackgroundRefresh(isWanted: boolean) {
+let registering: Promise<void> = Promise.resolve();
+
+/**
+ * Has the task run no more often than every `minutes`, or not at all if that's undefined. Changes are made one
+ * at a time, in the order asked for.
+ */
+export function setBackgroundRefresh(minutes: number | undefined): Promise<void> {
+	registering = registering.then(() => register(minutes));
+	return registering;
+}
+
+async function register(minutes: number | undefined) {
 	if (!remindersSupported()) return;
 	try {
-		// The interval is only a minimum, and 15 minutes is the shortest allowed.
-		if (isWanted) await BackgroundTask.registerTaskAsync(backgroundTaskName, { minimumInterval: 15 });
-		else await BackgroundTask.unregisterTaskAsync(backgroundTaskName);
+		if (minutes === undefined) {
+			await BackgroundTask.unregisterTaskAsync(backgroundTaskName);
+			return;
+		}
+		// Registering a task that already is does nothing, so a new interval takes starting over.
+		if (await TaskManager.isTaskRegisteredAsync(backgroundTaskName)) {
+			const options =
+				await TaskManager.getTaskOptionsAsync<BackgroundTask.BackgroundTaskOptions>(backgroundTaskName);
+			if (options?.minimumInterval === minutes) return;
+			await BackgroundTask.unregisterTaskAsync(backgroundTaskName);
+		}
+		await BackgroundTask.registerTaskAsync(backgroundTaskName, { minimumInterval: minutes });
 	} catch (error) {
 		if (__DEV__) console.warn(error);
 	}
