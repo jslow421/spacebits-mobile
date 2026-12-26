@@ -8,6 +8,7 @@ import { colors } from "@/theme";
 /** Android lets a person turn each kind of notification on and off, so each has its own channel. */
 export const launchChannel = { id: "launch-reminders", name: "Launch reminders" };
 export const passChannel = { id: "iss-passes", name: "ISS passes" };
+export const voyagerChannel = { id: "voyager-ping", name: "Voyager ping" };
 type Channel = typeof launchChannel;
 
 /** Browsers can't schedule local notifications. */

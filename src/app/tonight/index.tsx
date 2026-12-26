@@ -8,6 +8,7 @@ import { TonightAsteroid } from "@/components/tonight-asteroid";
 import { TonightAurora } from "@/components/tonight-aurora";
 import { TonightLaunches } from "@/components/tonight-launches";
 import { TonightPass } from "@/components/tonight-pass";
+import { TonightVoyager } from "@/components/tonight-voyager";
 import { useNow } from "@/components/use-now";
 import { getIssState, loadIss } from "@/iss/store";
 import { formatDayAndTime } from "@/lib/format";
@@ -70,6 +71,7 @@ export default function TonightScreen() {
 			<TonightAurora now={now} night={night} />
 			<TonightLaunches now={now} night={night} />
 			<TonightAsteroid />
+			<TonightVoyager now={now} />
 		</RefreshScreen>
 	);
 }
