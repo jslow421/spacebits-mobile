@@ -4,11 +4,13 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 
 import { launchesFeed } from "@/api/feeds";
+import { useAppActive } from "@/components/use-app-active";
 import { usePassSync } from "@/iss/runtime";
 import { useIssState } from "@/iss/store";
 import { alertPassStart, isPassAlert } from "@/lib/iss/alerts";
+import { watchWidgetFeed, widgetSupported } from "@/widget/update";
 
-import { setBackgroundRefresh } from "./background";
+import { alertsInterval, setBackgroundRefresh, widgetInterval } from "./background";
 import { remindersSupported } from "./notifications";
 import { getReminderState, syncReminders, useReminders, watchLaunchFeed } from "./store";
 
@@ -41,17 +43,23 @@ function useReminderSync() {
 	}, []);
 }
 
-/** The background task runs while either launch reminders or pass alerts are on. */
+/**
+ * The background task runs while either launch reminders or pass alerts are on. Where there can be a widget it
+ * also runs without them, less often, as there's no telling whether one has been placed.
+ */
 function useBackgroundRegistration() {
 	const reminders = useReminders();
 	const passes = useIssState();
-	const isWanted = reminders.followed.length > 0 || passes.alertsOn;
-	// Turning it off has to wait until both are known to be off.
+	const active = useAppActive();
+	const hasAlerts = reminders.followed.length > 0 || passes.alertsOn;
+	// Turning it down or off has to wait until both are known to be off, and until the app is in use. The task
+	// can drop the last bell itself, and changing its registration while it runs loses or cancels that run.
 	const isKnown = reminders.isLoaded && passes.isLoaded;
+	const minutes = hasAlerts ? alertsInterval : widgetSupported() ? widgetInterval : undefined;
 
 	useEffect(() => {
-		if (isWanted || isKnown) void setBackgroundRefresh(isWanted);
-	}, [isWanted, isKnown]);
+		if (hasAlerts || (isKnown && active)) void setBackgroundRefresh(minutes);
+	}, [hasAlerts, isKnown, active, minutes]);
 }
 
 let opened: string | undefined;
@@ -92,8 +100,15 @@ function useOpenFromNotification() {
 	}, [canNavigate, router]);
 }
 
+function useWidgetSync() {
+	useEffect(() => {
+		if (widgetSupported()) return watchWidgetFeed();
+	}, []);
+}
+
 export function useReminderRuntime() {
 	useReminderSync();
+	useWidgetSync();
 	usePassSync();
 	useBackgroundRegistration();
 	useOpenFromNotification();
