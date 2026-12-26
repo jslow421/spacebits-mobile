@@ -46,8 +46,19 @@ export interface NeoResponse {
 	data: { near_earth_objects: NearEarthObject[] };
 }
 
+export interface Person {
+	name: string;
+	craft: string;
+	agency?: string;
+	nationality?: string;
+	/** Career total in whole days, including the current flight, as of the snapshot. */
+	days_in_space?: number;
+	/** When the current flight launched. */
+	launched_at?: string;
+}
+
 export interface PeopleResponse {
-	people: { name: string; craft: string }[];
+	people: Person[];
 }
 
 export interface LaunchResult {
