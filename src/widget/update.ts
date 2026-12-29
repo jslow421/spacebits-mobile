@@ -3,6 +3,7 @@ import { isRunningInExpoGo, requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
 
 import { launchesFeed } from "@/api/feeds";
+import { isScheduleOutdated } from "@/lib/launches";
 import { widgetProps, widgetTimeline } from "@/lib/widget";
 
 const storageKey = "spacebits.next-launch-widget";
@@ -32,6 +33,9 @@ export async function updateWidget(): Promise<boolean> {
 	const widget = loadWidget();
 	const { data, loadedAt, failed } = launchesFeed.getState();
 	if (!widget || !data || !loadedAt || failed) return true;
+	// An out of date schedule doesn't replace what the widget has. It isn't recorded as a write either, so the
+	// background task stays due to fetch a newer one.
+	if (isScheduleOutdated(data.collected_at, Date.now())) return true;
 	try {
 		const launches = data.launches.result;
 		// Only iOS can be told in advance what to show later.

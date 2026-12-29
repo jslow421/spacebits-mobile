@@ -25,16 +25,25 @@ interface Props {
 	control: ReactNode;
 	/** False when the feed no longer holds this launch, so a change to its time can't be seen. */
 	isListed?: boolean;
+	/** True when that schedule is too old for the app to move alerts by. */
+	isOutdated?: boolean;
 }
 
 /** Says what will and won't happen for one launch, going by what the system is actually holding. */
-export function ReminderStatus({ id, anchor, now, control, isListed = true }: Props) {
+export function ReminderStatus({ id, anchor, now, control, isListed = true, isOutdated = false }: Props) {
 	const { followed, alerts, permitted, exact, channelOff } = useReminders();
 	if (!remindersSupported()) return null;
 
 	const entry = followed.find((candidate) => candidate.id === id);
 	const time = entry ? entry.anchor : anchor;
 	const event = time?.kind === "window" ? "the launch window opens" : "liftoff";
+	// A bell turned on again is set from the time on screen, which only helps while that time is still to come.
+	const waiting = [
+		"The schedule is out of date, so alerts won’t change until a newer one arrives.",
+		anchor && anchor.time > now && "Turning the bell off and on uses the launch time now on this screen.",
+	]
+		.filter(Boolean)
+		.join(" ");
 
 	function status() {
 		if (!entry) {
@@ -47,8 +56,8 @@ export function ReminderStatus({ id, anchor, now, control, isListed = true }: Pr
 		if (entry.moved) {
 			return (
 				<Text style={styles.warning}>
-					This launch was moved or pulled from the schedule, so its alerts are off. They’re set again if it’s
-					listed with a new time.
+					This launch was moved or pulled from the schedule, so its alerts are off.{" "}
+					{isOutdated && anchor ? waiting : "They’re set again if it’s listed with a new time."}
 				</Text>
 			);
 		}
@@ -65,6 +74,7 @@ export function ReminderStatus({ id, anchor, now, control, isListed = true }: Pr
 			);
 		}
 		if (!time) {
+			if (isOutdated && anchor) return <Text style={styles.text}>No alerts are set. {waiting}</Text>;
 			return (
 				<Text style={styles.text}>
 					Alerts will be set once a time is announced. The app has to refresh to notice. It tries in the
@@ -97,7 +107,9 @@ export function ReminderStatus({ id, anchor, now, control, isListed = true }: Pr
 					<Text style={styles.text}>No alerts are left to set for this time.</Text>
 				)}
 				{isListed ? (
-					<Text style={styles.text}>If the time changes, alerts move once the app has refreshed.</Text>
+					<Text style={styles.text}>
+						{isOutdated ? waiting : "If the time changes, alerts move once the app has refreshed."}
+					</Text>
 				) : (
 					upcoming.length > 0 && (
 						<Text style={styles.text}>

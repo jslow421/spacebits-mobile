@@ -29,6 +29,8 @@ export interface Launch {
 }
 
 export interface LaunchesResponse {
+	/** When the backend last fetched the schedule, as an RFC 3339 time in UTC. */
+	collected_at?: string;
 	launches: { result: Launch[] };
 }
 

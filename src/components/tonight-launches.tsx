@@ -13,6 +13,7 @@ import { rocketImage } from "@/lib/rocket-image";
 import { colors } from "@/theme";
 
 import { FeedContent } from "./feed-screen";
+import { ScheduleWarning } from "./schedule-warning";
 import { TonightSection, tonightStyles } from "./tonight-section";
 
 function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
@@ -77,7 +78,12 @@ export function TonightLaunches({ now, night }: { now: number; night: Night }) {
 	return (
 		<TonightSection title="Launches before morning" more={{ label: "All launches", href: "/launches" }}>
 			<FeedContent feed={launchesFeed} state={state} subject="launch schedule" compact>
-				{({ launches: { result } }) => <Schedule launches={result} now={now} night={night} />}
+				{({ collected_at, launches: { result } }) => (
+					<>
+						<ScheduleWarning collectedAt={collected_at} now={now} />
+						<Schedule launches={result} now={now} night={night} />
+					</>
+				)}
 			</FeedContent>
 		</TonightSection>
 	);

@@ -448,6 +448,16 @@ describe("launches before morning", () => {
 		expect(await screen.findByText("Share launch")).toBeOnTheScreen();
 	});
 
+	it("warns when the schedule is out of date, and still lists it", async () => {
+		const collected_at = new Date(evening - 3 * hour).toISOString();
+		responses["/upcomingLaunches"] = { collected_at, launches: { result: launches } };
+
+		await open();
+
+		await shows("Last updated 3 hours ago. Launch times may have changed.");
+		expect(tonight().getByText("Crew-12")).toBeOnTheScreen();
+	});
+
 	it("shows the next launch and its date when there are none", async () => {
 		const vague: Launch[] = [makeLaunch({ id: 3, name: "Neutron", date_str: "Q1 2027", sort_date: "1797670800" })];
 		responses["/upcomingLaunches"] = { launches: { result: vague } };

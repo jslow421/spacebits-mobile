@@ -10,11 +10,13 @@ import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
 import { ReminderStatus } from "@/components/reminder-status";
 import { ResultsLink } from "@/components/results-link";
+import { ScheduleWarning } from "@/components/schedule-warning";
 import { useNow } from "@/components/use-now";
 import { WEB_URL } from "@/config";
 import { formatDayAndTime, formatUtc } from "@/lib/format";
 import {
 	hasPassed,
+	isScheduleOutdated,
 	launchDescriptions,
 	launchSite,
 	launchSubtitle,
@@ -65,7 +67,7 @@ async function share(launch: Launch) {
 	}
 }
 
-function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
+function LaunchDetails({ launch, now, isOutdated }: { launch: Launch; now: number; isOutdated: boolean }) {
 	const time = parseTime(launch.t0);
 	const opens = windowOpening(launch);
 	const site = launchSite(launch);
@@ -101,6 +103,7 @@ function LaunchDetails({ launch, now }: { launch: Launch; now: number }) {
 					id={launch.id}
 					anchor={launchAnchor(launch)}
 					now={now}
+					isOutdated={isOutdated}
 					control={<BellButton launch={launch} now={now} />}
 				/>
 			)}
@@ -167,16 +170,36 @@ export default function LaunchScreen() {
 		<>
 			<Stack.Screen options={{ title: "Launch" }} />
 			<FeedScreen feed={launchesFeed} state={state} subject="launch schedule">
-				{({ launches: { result: launches } }) => {
+				{({ collected_at, launches: { result: launches } }) => {
 					const launch = launches.find((candidate) => String(candidate.id) === id);
-					if (launch) return <LaunchDetails launch={launch} now={now} />;
+					const warning = <ScheduleWarning collectedAt={collected_at} now={now} />;
+					if (launch) {
+						return (
+							<>
+								{warning}
+								<LaunchDetails
+									launch={launch}
+									now={now}
+									isOutdated={isScheduleOutdated(collected_at, now)}
+								/>
+							</>
+						);
+					}
 					// An older copy of the schedule can't say that a launch was removed.
 					if (state.isLoading) {
 						return <ActivityIndicator accessibilityLabel="Loading the launch" color={colors.accent} />;
 					}
-					if (entry) return <UnlistedLaunch entry={entry} now={now} />;
+					if (entry) {
+						return (
+							<>
+								{warning}
+								<UnlistedLaunch entry={entry} now={now} />
+							</>
+						);
+					}
 					return (
 						<>
+							{warning}
 							<Text style={styles.subtitle}>
 								{state.failed
 									? "This launch isn’t in the last update."
