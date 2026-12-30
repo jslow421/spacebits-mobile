@@ -11,7 +11,7 @@ import type { LaunchResult } from "@/api/models";
 import { isOutdated, launchOutcome } from "@/lib/launch-results";
 import { restartReminders } from "@/reminders/store";
 
-import { jsonResponse, makeLaunch } from "./helpers/fixtures";
+import { confirmed, jsonResponse, makeLaunch, schedule, uuid } from "./helpers/fixtures";
 
 const makeResult = (overrides: Partial<LaunchResult> = {}): LaunchResult => ({
 	id: "a",
@@ -36,7 +36,7 @@ const respondWith = (results: LaunchResult[], updatedAt = new Date(clock).toISOS
 	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) =>
 		String(url).endsWith("/launch-results")
 			? jsonResponse({ updated_at: updatedAt, launches: results })
-			: jsonResponse({ launches: { result: [makeLaunch({ id: 1, t0: "2020-01-05T12:00Z" })] } }),
+			: jsonResponse(schedule([makeLaunch(confirmed("2020-01-05T12:00:00Z"))])),
 	);
 };
 
@@ -172,7 +172,7 @@ describe("launch results screen", () => {
 describe("the way to launch results", () => {
 	it.each([
 		["the launches list", "/launches"],
-		["a launch whose time has passed", "/launches/1"],
+		["a launch whose time has passed", `/launches/${uuid(1)}`],
 	])("leads from %s", async (_, initialUrl) => {
 		await renderRouter("./src/app", { initialUrl });
 
@@ -188,8 +188,10 @@ describe("a launch that has left the schedule", () => {
 	const hour = 60 * 60_000;
 	const follow = (time: number) =>
 		AsyncStorage.setItem(
-			"spacebits.launch-reminders",
-			JSON.stringify([{ id: 999, title: "Crew-12", anchor: { time, kind: "liftoff" }, seenAt: clock - hour }]),
+			"spacebits.launch-reminders.v2",
+			JSON.stringify([
+				{ id: uuid(999), title: "Crew-12", anchor: { time, kind: "liftoff" }, seenAt: clock - hour },
+			]),
 		);
 
 	beforeEach(async () => {
@@ -199,7 +201,7 @@ describe("a launch that has left the schedule", () => {
 
 	it("points to the results, whether or not the schedule can be refreshed", async () => {
 		jest.spyOn(console, "warn").mockImplementation(() => {});
-		await renderRouter("./src/app", { initialUrl: "/launches/999" });
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(999)}` });
 
 		expect(await screen.findByText("This launch is no longer on the schedule.")).toBeOnTheScreen();
 		expect(screen.getByText("Launch results")).toBeOnTheScreen();
@@ -214,7 +216,7 @@ describe("a launch that has left the schedule", () => {
 	it("points a followed launch to the results once its time has passed", async () => {
 		await follow(clock - hour);
 
-		await renderRouter("./src/app", { initialUrl: "/launches/999" });
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(999)}` });
 
 		expect(await screen.findByText(/isn’t in the current schedule/)).toBeOnTheScreen();
 		expect(screen.getByText("Launch results")).toBeOnTheScreen();
@@ -223,7 +225,7 @@ describe("a launch that has left the schedule", () => {
 	it("offers no results for a followed launch still to come", async () => {
 		await follow(clock + 24 * hour);
 
-		await renderRouter("./src/app", { initialUrl: "/launches/999" });
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(999)}` });
 
 		expect(await screen.findByText(/isn’t in the current schedule/)).toBeOnTheScreen();
 		expect(screen.queryByText("Launch results")).not.toBeOnTheScreen();

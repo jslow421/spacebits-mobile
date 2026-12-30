@@ -8,7 +8,7 @@ import { backgroundTaskName, refreshInBackground } from "@/reminders/background"
 import { followLaunch, getReminderState } from "@/reminders/store";
 
 import { registered } from "./helpers/background-mock";
-import { jsonResponse, makeLaunch } from "./helpers/fixtures";
+import { confirmed, jsonResponse, makeLaunch, schedule, uuid } from "./helpers/fixtures";
 
 jest.mock("expo", () => ({
 	...jest.requireActual("expo"),
@@ -29,14 +29,15 @@ it("leaves the task as it is while the app is away, except to turn it up", async
 	Object.defineProperty(AppState, "currentState", { value: "background", configurable: true });
 	const change = (status: AppStateStatus) => act(() => listeners.forEach((listener) => listener(status)));
 
-	const launch = makeLaunch({ id: 1, t0: "2099-01-01T12:00Z" });
-	const later = makeLaunch({ id: 2, t0: "2099-06-01T12:00Z" });
+	const launch = makeLaunch({ id: uuid(1), ...confirmed("2099-01-01T12:00:00Z") });
+	const later = makeLaunch({ id: uuid(2), ...confirmed("2099-06-01T12:00:00Z") });
 	registered.set(backgroundTaskName, { minimumInterval: 15 });
 	await AsyncStorage.setItem(
-		"spacebits.launch-reminders",
-		JSON.stringify([{ id: 1, title: "Crew-12", seenAt: Date.now() }]),
+		"spacebits.launch-reminders.v2",
+		JSON.stringify([{ id: uuid(1), title: "Crew-12", seenAt: Date.now() }]),
 	);
-	globalThis.fetch = jest.fn(async () => jsonResponse({ launches: { result: [launch, later] }, people: [] }));
+	// Stamped when asked, as the test moves the clock.
+	globalThis.fetch = jest.fn(async () => jsonResponse({ ...schedule([launch, later]), people: [] }));
 
 	const app = await renderRouter("./src/app", { initialUrl: "/launches" });
 	await waitFor(() => expect(getReminderState().followed).toHaveLength(1));

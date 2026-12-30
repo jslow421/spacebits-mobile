@@ -1,21 +1,30 @@
 import type { Launch } from "@/api/models";
 import {
+	coarseDate,
 	countdown,
 	hasPassed,
-	launchDescriptions,
+	isLaunchesResponse,
+	isOver,
+	isScheduleOutdated,
+	launchesBefore,
 	launchSite,
 	launchSubtitle,
 	launchTitle,
+	launchWindow,
+	liftoffTime,
 	nextLaunch,
 	parseTime,
-	launchesBefore,
-	isStale,
-	isScheduleOutdated,
+	periodEnd,
+	scheduledLaunches,
+	statusLabel,
 } from "@/lib/launches";
+import { rocketImage } from "@/lib/rocket-image";
 
-import { makeLaunch } from "./helpers/fixtures";
+import { confirmed, makeLaunch, precision, schedule, status, uuid } from "./helpers/fixtures";
+import snapshot from "./helpers/snapshot.json";
 
 const now = Date.parse("2027-01-01T00:00:00Z");
+const hour = 60 * 60_000;
 
 describe("parseTime", () => {
 	it("accepts exact, zoned times", () => {
@@ -30,124 +39,227 @@ describe("parseTime", () => {
 	);
 });
 
-describe("isScheduleOutdated", () => {
-	const hour = 60 * 60_000;
+describe("a response", () => {
+	const good = makeLaunch();
+	const accepts = (launches: unknown[], updatedAt: unknown = "2027-01-01T00:00:00Z") =>
+		isLaunchesResponse(schedule(launches, updatedAt as string));
 
-	it("is true only once the schedule was collected more than two hours ago", () => {
-		const collectedAt = "2027-01-01T00:00:00Z";
-
-		expect(isScheduleOutdated(collectedAt, now)).toBe(false);
-		expect(isScheduleOutdated(collectedAt, now + 2 * hour)).toBe(false);
-		expect(isScheduleOutdated(collectedAt, now + 2 * hour + 1)).toBe(true);
+	it("is accepted as the backend sends it", () => {
+		expect(isLaunchesResponse(snapshot as never)).toBe(true);
 	});
 
-	it("reads long fractions of a second", () => {
-		expect(isScheduleOutdated("2027-01-01T00:00:00.123456789Z", now + 3 * hour)).toBe(true);
+	it("can be empty", () => {
+		expect(accepts([])).toBe(true);
 	});
 
-	it.each([undefined, "", "yesterday", "2027-01-01", "2027-01-01T00:00:00", null, 1_700_000_000])(
-		"takes a schedule as it is when collected_at is %p",
-		(value) => expect(isScheduleOutdated(value as string, now + 30 * 24 * hour)).toBe(false),
+	it("can leave out everything but the ID, name and date", () => {
+		expect(accepts([{ id: uuid(1), name: "Bare", net: "2027-01-02T00:00:00Z" }])).toBe(true);
+	});
+
+	it("can carry statuses and precisions this version doesn't know, with empty labels", () => {
+		expect(accepts([{ ...good, status: { id: 99, name: "", abbrev: "" }, net_precision: { id: 42 } }])).toBe(true);
+	});
+
+	it.each([
+		["a numeric ID", { id: 12 }],
+		["an ID that isn't a UUID", { id: "crew-12" }],
+		["no name", { name: " " }],
+		["no date", { net: null }],
+		["a bare date", { net: "2027-01-02" }],
+		["a liftoff time that isn't one", { liftoff_at: "soon" }],
+		["a window bound that isn't a time", { window_start: 1 }],
+		["text that isn't", { mission: 5 }],
+		["a status without an ID", { status: { name: "Go" } }],
+		["a precision that is a string", { net_precision: "MIN" }],
+		["a probability over 100", { probability: 101 }],
+		["a probability that is text", { probability: "50" }],
+	])("is refused whole for a row with %s", (_, fault) => {
+		expect(accepts([makeLaunch({ id: uuid(2) }), { ...good, ...fault }])).toBe(false);
+	});
+
+	it("is refused for a repeated ID", () => {
+		expect(accepts([good, good])).toBe(false);
+	});
+
+	it.each([undefined, "", "yesterday", "2027-01-01", 1_700_000_000])("is refused with updated_at %p", (value) => {
+		expect(isLaunchesResponse({ updated_at: value as string, launches: [] })).toBe(false);
+	});
+
+	it.each([null, {}, { launches: { result: [] } }, { updated_at: "2027-01-01T00:00:00Z" }, { message: "x" }])(
+		"is refused when shaped like %p",
+		(value) => expect(isLaunchesResponse(value as never)).toBe(false),
 	);
 });
 
-describe("launch text", () => {
-	it("uses the name, falling back to the provider when it is missing or TBD", () => {
-		expect(launchTitle(makeLaunch({ name: " Crew-12 " }))).toBe("Crew-12");
-		expect(launchTitle(makeLaunch({ name: "TBD" }))).toBe("SpaceX mission");
-		expect(launchTitle(makeLaunch({ name: null, provider: null }))).toBe("Mission TBD");
+describe("isScheduleOutdated", () => {
+	it("is true once the schedule was collected more than an hour ago", () => {
+		const updatedAt = "2027-01-01T00:00:00Z";
+
+		expect(isScheduleOutdated(updatedAt, now)).toBe(false);
+		expect(isScheduleOutdated(updatedAt, now + hour)).toBe(false);
+		expect(isScheduleOutdated(updatedAt, now + hour + 1)).toBe(true);
 	});
 
-	it("joins the vehicle and provider", () => {
-		expect(launchSubtitle(makeLaunch())).toBe("Falcon 9 · SpaceX");
-		expect(launchSubtitle(makeLaunch({ vehicle: null, provider: null }))).toBe("Vehicle TBD");
+	it("reads long fractions of a second", () => {
+		expect(isScheduleOutdated("2027-01-01T00:00:00.123456789Z", now + 2 * hour)).toBe(true);
 	});
 
-	it("joins the parts of the launch site that exist", () => {
-		expect(launchSite(makeLaunch())).toBe("SLC-40, Cape Canaveral SFS, Florida, USA");
-		expect(launchSite(makeLaunch({ pad: null }))).toBeUndefined();
-	});
-
-	it("removes blank and repeated descriptions", () => {
-		const launch = makeLaunch({
-			launch_description: "Same text.",
-			mission_description: " Same text. ",
-			missions: [
-				{ id: 1, name: null, description: "Other text." },
-				{ id: 2, name: null, description: "  " },
-			],
-		});
-		expect(launchDescriptions(launch)).toEqual(["Same text.", "Other text."]);
+	it("doesn't trust a schedule that can't say when it was collected", () => {
+		expect(isScheduleOutdated(undefined, now)).toBe(true);
 	});
 });
 
-describe("nextLaunch", () => {
-	const at = (iso: string) => String(Date.parse(iso) / 1000);
-	const passed = makeLaunch({ id: 1, t0: "2026-12-31T00:00Z", sort_date: at("2026-12-31T00:00Z") });
-	const undated = makeLaunch({ id: 2 });
-	const later = makeLaunch({ id: 3, t0: "2027-02-01T00:00Z", sort_date: at("2027-02-01T00:00Z") });
-	const windowOnly = makeLaunch({ id: 4, win_open: "2027-01-02T00:00Z", sort_date: at("2027-01-02T00:00Z") });
+describe("a confirmed time", () => {
+	const launch = makeLaunch(confirmed("2027-01-10T12:00:00Z"));
+	const time = Date.parse("2027-01-10T12:00:00Z");
 
-	it("picks the earliest by sort date, with or without an exact liftoff", () => {
-		expect(nextLaunch([passed, undated, later, windowOnly], now)).toBe(windowOnly);
+	it("comes from liftoff_at", () => {
+		expect(liftoffTime(launch)).toBe(time);
 	});
 
-	it("keeps feed order when sort dates are missing", () => {
-		const first = makeLaunch({ id: 5 });
-		expect(nextLaunch([passed, first, undated], now)).toBe(first);
+	it.each([
+		["on hold", { status: status.hold }],
+		["to be confirmed", { status: status.tbc }],
+		["without a status", { status: null }],
+		["only to the day", { net_precision: precision.day }],
+		["without a precision", { net_precision: null }],
+		["without liftoff_at", { liftoff_at: null }],
+	])("is never made from net or a window for a launch %s", (_, change) => {
+		const row = { ...launch, window_start: launch.net, window_end: launch.net, ...change };
+
+		expect(liftoffTime(row)).toBeUndefined();
+		expect(launchWindow(row)).toBeUndefined();
+	});
+
+	it("has a window only when both bounds hold it", () => {
+		const bounds = (window_start: string | null, window_end: string | null) =>
+			launchWindow({ ...launch, window_start, window_end });
+
+		expect(bounds(launch.net, launch.net)).toEqual({ start: time, end: time });
+		expect(bounds("2027-01-10T11:00:00Z", "2027-01-10T13:00:00Z")).toEqual({
+			start: time - hour,
+			end: time + hour,
+		});
+		expect(bounds("2027-01-10T11:00:00Z", null)).toBeUndefined();
+		expect(bounds("2027-01-10T13:00:00Z", "2027-01-10T14:00:00Z")).toBeUndefined();
+	});
+
+	it("has passed once it goes by, including after the schedule stops confirming it", () => {
+		expect(hasPassed(launch, time - 1)).toBe(false);
+		expect(hasPassed(launch, time)).toBe(true);
+		expect(hasPassed({ ...launch, liftoff_at: null }, time)).toBe(true);
+		// A hold or an estimate going by says nothing of the kind.
+		expect(hasPassed({ ...launch, liftoff_at: null, status: status.hold }, time)).toBe(false);
+	});
+});
+
+describe("a coarse date", () => {
+	const dated = (id: number | null, net: string) =>
+		makeLaunch({ net, net_precision: id === null ? null : { id, name: "", abbrev: "" } });
+
+	it.each([
+		[0, "2027-01-07T23:49:00Z", "Thu, Jan 7", "2027-01-08T12:00:00.000Z"],
+		[2, "2027-01-16T14:00:00Z", "Sat, Jan 16", "2027-01-17T12:00:00.000Z"],
+		[5, "2027-01-29T00:00:00Z", "Fri, Jan 29", "2027-01-30T12:00:00.000Z"],
+		[6, "2027-01-10T00:00:00Z", "Week of Jan 4", "2027-01-11T12:00:00.000Z"],
+		[7, "2027-03-31T00:00:00Z", "Mar 2027", "2027-04-01T12:00:00.000Z"],
+		[8, "2027-01-31T00:00:00Z", "Q1 2027", "2027-04-01T12:00:00.000Z"],
+		[11, "2027-10-31T00:00:00Z", "Q4 2027", "2028-01-01T12:00:00.000Z"],
+		[12, "2027-06-30T00:00:00Z", "H1 2027", "2027-07-01T12:00:00.000Z"],
+		[14, "2027-12-31T00:00:00Z", "2027", "2028-01-01T12:00:00.000Z"],
+	])("is cut to precision %i", (id, net, shown, over) => {
+		expect(coarseDate(dated(id, net))).toBe(shown);
+		expect(new Date(periodEnd(dated(id, net))!).toISOString()).toBe(over);
+	});
+
+	it.each([null, 15, 99])("is unknown for precision %p", (id) => {
+		const launch = dated(id, "2027-01-31T00:00:00Z");
+
+		expect(coarseDate(launch)).toBe("Date TBD");
+		expect(periodEnd(launch)).toBeUndefined();
+		expect(isOver(launch, now + 365 * 24 * hour)).toBe(false);
+	});
+
+	it("lasts until the whole period is over everywhere", () => {
+		const launch = dated(7, "2027-01-31T00:00:00Z");
+
+		expect(isOver(launch, Date.parse("2027-02-01T11:59:00Z"))).toBe(false);
+		expect(isOver(launch, Date.parse("2027-02-01T12:00:00Z"))).toBe(true);
+	});
+});
+
+describe("launch text", () => {
+	it("says the status in words, and nothing it doesn't know", () => {
+		const label = (value: Launch["status"]) => statusLabel(makeLaunch({ status: value }));
+
+		expect([status.go, status.tbd, status.hold, status.tbc].map(label)).toEqual([
+			"Go for launch",
+			"To be determined",
+			"On hold",
+			"To be confirmed",
+		]);
+		expect(label({ id: 77, name: "Something new", abbrev: "New" })).toBe("Status unknown");
+		expect(label(null)).toBe("Status unknown");
+	});
+
+	it("uses the mission, or else the name without the vehicle", () => {
+		const name = "Falcon 9 | Crew-12";
+
+		expect(launchTitle(makeLaunch({ name, mission: " Crew-12 " }))).toBe("Crew-12");
+		expect(launchTitle(makeLaunch({ name }))).toBe("Crew-12");
+		expect(launchTitle(makeLaunch({ name, vehicle: null }))).toBe(name);
+	});
+
+	it("joins the parts that exist", () => {
+		expect(launchSubtitle(makeLaunch())).toBe("Falcon 9 · SpaceX");
+		expect(launchSubtitle(makeLaunch({ vehicle: null, provider: null }))).toBe("Vehicle TBD");
+		expect(launchSite(makeLaunch())).toBe("SLC-40, Cape Canaveral SFS, FL, USA");
+		expect(launchSite(makeLaunch({ pad: null, location: null }))).toBeUndefined();
+	});
+
+	it("shows a variant with its rocket's picture", () => {
+		expect(rocketImage("Falcon 9 Block 5")).toBe(rocketImage("Falcon 9"));
+		expect(rocketImage("Firefly Alpha Block 2")).toBe(rocketImage("Alpha"));
+		expect(rocketImage("Falcon 90")).toBe(rocketImage(null));
+	});
+});
+
+describe("the list", () => {
+	const passed = makeLaunch({ id: uuid(1), ...confirmed("2026-12-31T00:00:00Z") });
+	const month = makeLaunch({ id: uuid(2), net: "2027-01-31T00:00:00Z" });
+	const later = makeLaunch({ id: uuid(3), ...confirmed("2027-02-01T00:00:00Z") });
+	const hold = makeLaunch({
+		id: uuid(4),
+		status: status.hold,
+		net_precision: precision.minute,
+		net: "2027-01-02T00:00:00Z",
+	});
+
+	it("is soonest first, and no longer than 25", () => {
+		const many = Array.from({ length: 30 }, (_, i) =>
+			makeLaunch({ id: uuid(i), net: `2027-02-${String(28 - (i % 28)).padStart(2, "0")}T00:00:00Z` }),
+		);
+
+		expect(scheduledLaunches(many)).toHaveLength(25);
+		expect(scheduledLaunches([later, month, passed])).toEqual([passed, month, later]);
+	});
+
+	it("features the earliest still to come", () => {
+		expect(nextLaunch([later, month, passed, hold], now)).toBe(hold);
+		expect(nextLaunch([later, month, passed], now)).toBe(month);
 		expect(nextLaunch([passed], now)).toBeUndefined();
 	});
 
-	it("treats a launch as passed from its liftoff time", () => {
-		expect(hasPassed(makeLaunch({ t0: "2027-01-01T00:00Z" }), now)).toBe(true);
-		expect(hasPassed(undated, now)).toBe(false);
-	});
+	it("places only confirmed launches before a time", () => {
+		const night = [
+			makeLaunch({ id: uuid(5), ...confirmed("2027-01-01T03:00:00Z"), name: "Second" }),
+			makeLaunch({ id: uuid(6), ...confirmed("2027-01-01T01:00:00Z"), name: "First" }),
+			makeLaunch({ id: uuid(7), ...confirmed("2027-01-01T12:00:00Z"), name: "Too late" }),
+			makeLaunch({ id: uuid(8), ...confirmed("2026-12-31T23:00:00Z"), name: "Gone" }),
+			{ ...hold, net: "2027-01-01T02:00:00Z", name: "Held" },
+		];
 
-	it("uses the window close when there is no liftoff time", () => {
-		expect(hasPassed(makeLaunch({ win_close: "2027-01-01T00:00Z" }), now)).toBe(true);
-		expect(hasPassed(makeLaunch({ win_close: "2027-01-01T01:00Z" }), now)).toBe(false);
-		expect(hasPassed(makeLaunch({ t0: "2027-01-02T00:00Z", win_close: "2026-12-31T00:00Z" }), now)).toBe(false);
-	});
-});
-
-describe("launchesBefore", () => {
-	const end = now + 12 * 60 * 60_000;
-	const names = (launches: Launch[]) => launchesBefore(launches, end, now).map(({ name }) => name);
-
-	it("lists what has a liftoff time or window before then, soonest first", () => {
-		expect(
-			names([
-				makeLaunch({ name: "Window", win_open: "2027-01-01T03:00Z" }),
-				makeLaunch({ name: "Liftoff", t0: "2027-01-01T01:00Z" }),
-				makeLaunch({ name: "Open", win_open: "2026-12-31T22:00Z", win_close: "2027-01-01T02:00Z" }),
-				makeLaunch({ name: "Later", t0: "2027-01-01T12:00Z" }),
-			]),
-		).toEqual(["Open", "Liftoff", "Window"]);
-	});
-
-	it("leaves out what has passed", () => {
-		expect(
-			names([
-				makeLaunch({ name: "Flown", t0: "2026-12-31T23:00Z" }),
-				makeLaunch({ name: "Closed", win_open: "2026-12-31T20:00Z", win_close: "2026-12-31T23:00Z" }),
-				makeLaunch({ name: "Long open", win_open: "2026-12-30T20:00Z" }),
-			]),
-		).toEqual([]);
-	});
-
-	it("counts a window with no closing time as over a day after it opened", () => {
-		const stale = makeLaunch({ win_open: "2026-12-30T20:00Z" });
-
-		expect(isStale(stale, now)).toBe(true);
-		expect(isStale(makeLaunch({ win_open: "2026-12-31T20:00Z" }), now)).toBe(false);
-		expect(isStale(makeLaunch({ win_open: "2026-12-30T20:00Z", win_close: "2027-01-02T00:00Z" }), now)).toBe(false);
-		expect(isStale(makeLaunch({ date_str: "Q1 2027" }), now)).toBe(false);
-	});
-
-	it("doesn't make a time out of a date", () => {
-		const sort_date = String(now / 1000 + 3600);
-
-		expect(names([makeLaunch({ name: "Vague", date_str: "Jan 01", sort_date })])).toEqual([]);
+		expect(launchesBefore(night, now + 12 * hour, now).map(({ name }) => name)).toEqual(["First", "Second"]);
 	});
 });
 

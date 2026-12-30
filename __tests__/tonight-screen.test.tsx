@@ -14,7 +14,17 @@ import { timeSegments, utcMillis } from "@/lib/iss/feed";
 import { searchPasses, type VisiblePass } from "@/lib/iss/passes";
 import { restartReminders } from "@/reminders/store";
 
-import { jsonResponse, kpPeriod, kpSeries, makeLaunch, makeWeather } from "./helpers/fixtures";
+import {
+	confirmed,
+	jsonResponse,
+	kpPeriod,
+	kpSeries,
+	makeLaunch,
+	makeWeather,
+	schedule,
+	status,
+	uuid,
+} from "./helpers/fixtures";
 import { chicago, end, feed, start } from "./helpers/iss";
 import * as notifications from "./helpers/notifications-mock";
 
@@ -29,8 +39,8 @@ const evening = Date.parse("2026-12-19T02:00:00Z");
 let clock = evening;
 
 const launches = [
-	makeLaunch({ id: 1, name: "Crew-12", t0: "2026-12-19T09:00:00Z", sort_date: "1797670800" }),
-	makeLaunch({ id: 2, name: "Transporter-20", t0: "2026-12-21T09:00:00Z", sort_date: "1797843600" }),
+	makeLaunch({ id: uuid(1), name: "Crew-12", ...confirmed("2026-12-19T09:00:00Z") }),
+	makeLaunch({ id: uuid(2), name: "Transporter-20", ...confirmed("2026-12-21T09:00:00Z") }),
 ];
 const asteroid = (name: string, miles: string, hazardous = false): NearEarthObject => ({
 	id: name,
@@ -39,7 +49,7 @@ const asteroid = (name: string, miles: string, hazardous = false): NearEarthObje
 	close_approach_data: [{ orbiting_body: "Earth", miss_distance: { miles } }],
 });
 
-let responses: Record<"/iss" | "/space-weather" | "/upcomingLaunches" | "/neo" | "/people", unknown>;
+let responses: Record<"/iss" | "/space-weather" | "/upcoming-launches" | "/neo" | "/people", unknown>;
 
 const respond = () => {
 	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) => {
@@ -107,7 +117,7 @@ beforeEach(async () => {
 	responses = {
 		"/iss": feed,
 		"/space-weather": makeWeather(kpSeries("2026-12-19T00:00:00Z", 8)),
-		"/upcomingLaunches": { launches: { result: launches } },
+		"/upcoming-launches": schedule(launches),
 		"/neo": { data: { near_earth_objects: [asteroid("Far one", "5000000"), asteroid("Near one", "900000")] } },
 		"/people": { people: [] },
 	};
@@ -160,7 +170,7 @@ describe("the home screen", () => {
 
 		await act(() => tonight().node.props.refreshControl.props.onRefresh());
 
-		for (const path of ["/iss", "/space-weather", "/upcomingLaunches", "/neo"]) expect(requests(path)).toBe(1);
+		for (const path of ["/iss", "/space-weather", "/upcoming-launches", "/neo"]) expect(requests(path)).toBe(1);
 	});
 });
 
@@ -175,7 +185,7 @@ describe("refreshing on the web", () => {
 
 		await fireEvent.press(tonight().getByRole("button", { name: "Refresh" }));
 
-		for (const path of ["/iss", "/space-weather", "/upcomingLaunches", "/neo"]) {
+		for (const path of ["/iss", "/space-weather", "/upcoming-launches", "/neo"]) {
 			await waitFor(() => expect(requests(path)).toBe(1));
 		}
 	});
@@ -211,12 +221,12 @@ describe("the ISS pass", () => {
 
 		await shows(/^Choose a viewing place/);
 		expect(requests("/iss")).toBe(0);
-		expect(requests("/upcomingLaunches")).toBe(1);
+		expect(requests("/upcoming-launches")).toBe(1);
 
 		await act(() => tonight().node.props.refreshControl.props.onRefresh());
 
 		expect(requests("/iss")).toBe(0);
-		expect(requests("/upcomingLaunches")).toBe(2);
+		expect(requests("/upcoming-launches")).toBe(2);
 	});
 
 	it("calculates the passes for a saved place, then shows the next one", async () => {
@@ -440,17 +450,17 @@ describe("launches before morning", () => {
 
 		await shows("Crew-12");
 		expect(tonight().queryByText("Transporter-20")).not.toBeOnTheScreen();
-		expect(tonight().getByText("Data by RocketLaunch.Live")).toBeOnTheScreen();
+		expect(tonight().getByRole("link", { name: "Data from The Space Devs" })).toBeOnTheScreen();
+		expect(tonight().getByText(/^Updated /)).toBeOnTheScreen();
 
 		await fireEvent.press(tonight().getByText("Crew-12"));
 
-		expect(router.getPathname()).toBe("/launches/1");
+		expect(router.getPathname()).toBe(`/launches/${uuid(1)}`);
 		expect(await screen.findByText("Share launch")).toBeOnTheScreen();
 	});
 
 	it("warns when the schedule is out of date, and still lists it", async () => {
-		const collected_at = new Date(evening - 3 * hour).toISOString();
-		responses["/upcomingLaunches"] = { collected_at, launches: { result: launches } };
+		responses["/upcoming-launches"] = schedule(launches, new Date(evening - 3 * hour).toISOString());
 
 		await open();
 
@@ -458,29 +468,40 @@ describe("launches before morning", () => {
 		expect(tonight().getByText("Crew-12")).toBeOnTheScreen();
 	});
 
-	it("shows the next launch and its date when there are none", async () => {
-		const vague: Launch[] = [makeLaunch({ id: 3, name: "Neutron", date_str: "Q1 2027", sort_date: "1797670800" })];
-		responses["/upcomingLaunches"] = { launches: { result: vague } };
+	it("places no unconfirmed launch in the night, but shows the next one", async () => {
+		const held: Launch[] = [
+			makeLaunch({
+				id: uuid(3),
+				name: "Neutron",
+				status: status.hold,
+				net: "2026-12-19T09:00:00Z",
+				net_precision: { id: 1, name: "Minute", abbrev: "MIN" },
+				window_start: "2026-12-19T09:00:00Z",
+				window_end: "2026-12-19T10:00:00Z",
+			}),
+		];
+		responses["/upcoming-launches"] = schedule(held);
 
 		await open();
 
-		await shows(/^No launch has a time set before Sat, Dec 19, 6:00 AM CST/);
+		await shows(/^No launch has a confirmed time before Sat, Dec 19, 6:00 AM CST/);
 		expect(tonight().getByText("Neutron")).toBeOnTheScreen();
-		expect(tonight().getByText("Q1 2027 · Time TBD")).toBeOnTheScreen();
+		expect(tonight().getByText("Sat, Dec 19 · Time TBD")).toBeOnTheScreen();
+		expect(tonight().getByText("On hold")).toBeOnTheScreen();
 	});
 
-	it("doesn't offer a window that opened over a day ago as the next launch", async () => {
-		const stale = makeLaunch({ id: 4, name: "Stale", win_open: "2026-12-17T00:00:00Z", sort_date: "1797465600" });
-		responses["/upcomingLaunches"] = { launches: { result: [stale, launches[1]] } };
+	it("doesn't offer a launch whose time has passed as the next one", async () => {
+		const gone = makeLaunch({ id: uuid(4), name: "Gone", ...confirmed("2026-12-18T00:00:00Z") });
+		responses["/upcoming-launches"] = schedule([gone, launches[1]]);
 
 		await open();
 
 		await shows("Transporter-20");
-		expect(tonight().queryByText("Stale")).not.toBeOnTheScreen();
+		expect(tonight().queryByText("Gone")).not.toBeOnTheScreen();
 	});
 
 	it("says when nothing is listed at all", async () => {
-		responses["/upcomingLaunches"] = { launches: { result: [] } };
+		responses["/upcoming-launches"] = schedule([]);
 
 		await open();
 
@@ -519,11 +540,11 @@ describe("a screen left open", () => {
 		clock = Date.parse("2026-12-19T11:59:59Z");
 		await open();
 		await shows(/^Tonight is Fri, Dec 18/);
-		await shows(/^No launch has a time set/);
+		await shows(/^No launch has a confirmed time/);
 
-		responses["/upcomingLaunches"] = {
-			launches: { result: [makeLaunch({ id: 2, name: "Transporter-20", t0: "2026-12-19T15:00:00Z" })] },
-		};
+		responses["/upcoming-launches"] = schedule([
+			makeLaunch({ id: uuid(2), name: "Transporter-20", ...confirmed("2026-12-19T15:00:00Z") }),
+		]);
 		clock += 2_000;
 		await act(() => jest.advanceTimersByTimeAsync(1_000));
 

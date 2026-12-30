@@ -80,4 +80,45 @@ describe("createFeed", () => {
 		feed.refreshIfStale();
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
+
+	it.each([
+		["offline", () => Promise.reject(new Error("offline"))],
+		["unavailable", async () => jsonResponse({}, 500)],
+		["unavailable", async () => jsonResponse({ message: "Forbidden" })],
+	])("says when a failure is %s, if asked", async (problem, fail) => {
+		fetchMock.mockImplementationOnce(fail).mockResolvedValue(jsonResponse({ items: [] }));
+		const feed = createFeed<Items>("/items", isValid, { detailFailures: true });
+
+		await feed.refresh();
+		expect(feed.getState()).toMatchObject({ failed: true, problem });
+
+		await feed.refresh();
+		expect(feed.getState().problem).toBeUndefined();
+	});
+
+	it.each([
+		["60 seconds", undefined, 60_000],
+		["longer if asked to", "120", 120_000],
+		["no less than 60 seconds", "1", 60_000],
+	])("leaves a 503 for %s", async (_, header, delay) => {
+		const clock = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+		const headers = new Headers(header ? { "Retry-After": header } : {});
+		fetchMock
+			.mockResolvedValueOnce(jsonResponse({ items: [1] }))
+			.mockResolvedValueOnce({ ...jsonResponse({}, 503), headers } as Response)
+			.mockResolvedValue(jsonResponse({ items: [2] }));
+		const feed = createFeed<Items>("/items", isValid, { detailFailures: true });
+		await feed.refresh();
+		await feed.refresh();
+
+		clock.mockReturnValue(1_000_000 + delay - 1);
+		await feed.refresh();
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(feed.getState()).toMatchObject({ data: { items: [1] }, failed: true, retryAt: 1_000_000 + delay });
+
+		clock.mockReturnValue(1_000_000 + delay);
+		await feed.refresh();
+		expect(feed.getState()).toMatchObject({ data: { items: [2] }, failed: false });
+		expect(feed.getState().retryAt).toBeUndefined();
+	});
 });

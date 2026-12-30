@@ -1,6 +1,5 @@
 import { Image } from "expo-image";
 import { Link } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useFeed } from "@/api/feed";
@@ -9,34 +8,45 @@ import type { Launch } from "@/api/models";
 import { BellButton } from "@/components/bell-button";
 import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
+import { OldReminders } from "@/components/old-reminders";
 import { ResultsLink } from "@/components/results-link";
 import { ScheduleWarning } from "@/components/schedule-warning";
+import { SpaceDevsLink } from "@/components/space-devs-link";
 import { UnlistedReminders } from "@/components/unlisted-reminders";
 import { useNow } from "@/components/use-now";
-import { launchDay, launchTime, launchWhen } from "@/lib/format";
-import { hasPassed, launchSubtitle, launchTitle, nextLaunch, parseTime, windowOpening } from "@/lib/launches";
+import { formatDayAndTime, launchDay, launchTime, launchWhen } from "@/lib/format";
+import {
+	collectionTime,
+	isOver,
+	isScheduleOutdated,
+	launchSubtitle,
+	launchTitle,
+	liftoffTime,
+	nextLaunch,
+	scheduledLaunches,
+	statusLabel,
+} from "@/lib/launches";
 import { rocketImage } from "@/lib/rocket-image";
 import { colors } from "@/theme";
 
-function NextLaunch({ launch, now }: { launch: Launch; now: number }) {
-	const time = parseTime(launch.t0);
-	const opens = windowOpening(launch);
+function NextLaunch({ launch, now, isOutdated }: { launch: Launch; now: number; isOutdated: boolean }) {
+	const time = liftoffTime(launch);
 	return (
 		<View>
 			<Link href={{ pathname: "/launches/[id]", params: { id: launch.id } }} asChild>
 				<Pressable accessibilityRole="button" style={styles.card}>
-					<Image source={rocketImage(launch.vehicle?.name)} style={styles.photo} contentFit="cover" />
+					<Image source={rocketImage(launch.vehicle)} style={styles.photo} contentFit="cover" />
 					<View style={styles.cardBody}>
 						<View style={styles.heading}>
 							<Text style={styles.eyebrow}>Next launch</Text>
 							<Text style={styles.title}>{launchTitle(launch)}</Text>
 							<Text style={styles.subtitle}>{launchSubtitle(launch)}</Text>
 						</View>
-						{time !== undefined && <CountdownTimer until={time} now={now} />}
-						{opens !== undefined && opens > now && (
-							<CountdownTimer until={opens} now={now} target="window" />
-						)}
-						<Text style={styles.when}>{launchWhen(launch, now)}</Text>
+						{time !== undefined && !isOutdated && <CountdownTimer until={time} now={now} />}
+						<View style={styles.heading}>
+							<Text style={styles.when}>{launchWhen(launch)}</Text>
+							<Text style={styles.subtitle}>{statusLabel(launch)}</Text>
+						</View>
 					</View>
 				</Pressable>
 			</Link>
@@ -50,7 +60,7 @@ function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
 		<View style={styles.rowFrame}>
 			<Link href={{ pathname: "/launches/[id]", params: { id: launch.id } }} asChild>
 				<Pressable accessibilityRole="button" style={styles.row}>
-					<Image source={rocketImage(launch.vehicle?.name)} style={styles.thumbnail} contentFit="cover" />
+					<Image source={rocketImage(launch.vehicle)} style={styles.thumbnail} contentFit="cover" />
 					<View style={styles.rowText}>
 						<Text style={styles.rowTitle} numberOfLines={2}>
 							{launchTitle(launch)}
@@ -58,11 +68,14 @@ function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
 						<Text style={styles.rowSubtitle} numberOfLines={1}>
 							{launchSubtitle(launch)}
 						</Text>
+						{liftoffTime(launch) === undefined && (
+							<Text style={styles.rowStatus}>{statusLabel(launch)}</Text>
+						)}
 					</View>
 					<View style={styles.rowDate}>
 						<Text style={styles.rowDay}>{launchDay(launch)}</Text>
 						<Text style={[styles.rowSubtitle, styles.rowTimeText]}>
-							{hasPassed(launch, now) ? "Time passed" : launchTime(launch, now)}
+							{isOver(launch, now) ? "Time passed" : launchTime(launch)}
 						</Text>
 					</View>
 				</Pressable>
@@ -77,15 +90,30 @@ export default function LaunchesScreen() {
 	const now = useNow();
 
 	return (
-		<FeedScreen feed={launchesFeed} state={state} subject="launch schedule">
-			{({ collected_at, launches: { result: launches } }) => {
+		<FeedScreen
+			feed={launchesFeed}
+			state={state}
+			subject="launch schedule"
+			// Saved reminders can be seen and turned off whether or not the schedule loads.
+			header={
+				<>
+					<OldReminders now={now} />
+					{!state.data && state.failed && <UnlistedReminders launches={undefined} now={now} />}
+				</>
+			}
+		>
+			{({ updated_at, launches }) => {
+				const shown = scheduledLaunches(launches);
 				const next = nextLaunch(launches, now);
-				const rest = launches.filter((launch) => launch !== next);
+				const rest = shown.filter((launch) => launch !== next);
+				const updated = collectionTime(updated_at);
 				return (
 					<>
-						<ScheduleWarning collectedAt={collected_at} now={now} />
+						<ScheduleWarning updatedAt={updated_at} now={now} />
 						{!launches.length && <Text style={styles.subtitle}>No launches are scheduled right now.</Text>}
-						{next && <NextLaunch launch={next} now={now} />}
+						{next && (
+							<NextLaunch launch={next} now={now} isOutdated={isScheduleOutdated(updated_at, now)} />
+						)}
 						{rest.length > 0 && (
 							<View style={styles.list}>
 								{rest.map((launch, index) => (
@@ -98,14 +126,9 @@ export default function LaunchesScreen() {
 						<UnlistedReminders launches={launches} now={now} />
 						<ResultsLink />
 						<Text style={styles.footnote}>
-							Exact times are in your time zone. Schedules change often.{" "}
-							<Text
-								accessibilityRole="link"
-								style={styles.link}
-								onPress={() => void WebBrowser.openBrowserAsync("https://www.rocketlaunch.live")}
-							>
-								Data by RocketLaunch.Live
-							</Text>
+							{updated !== undefined && `Updated ${formatDayAndTime(updated)}. `}
+							Exact times are in your time zone, and dates without one are in UTC. Schedules change often.{" "}
+							<SpaceDevsLink />
 						</Text>
 					</>
 				);
@@ -148,5 +171,5 @@ const styles = StyleSheet.create({
 	rowTimeText: { textAlign: "right" },
 	rowDay: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
 	footnote: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-	link: { color: colors.accent },
+	rowStatus: { color: colors.warning, fontSize: 14 },
 });

@@ -7,7 +7,7 @@ import { restartIss } from "@/iss/store";
 import { timeSegments, utcMillis } from "@/lib/iss/feed";
 import { searchPasses, type VisiblePass } from "@/lib/iss/passes";
 
-import { jsonResponse } from "./helpers/fixtures";
+import { jsonResponse, schedule } from "./helpers/fixtures";
 import { chicago, end, feed, start } from "./helpers/iss";
 import * as notifications from "./helpers/notifications-mock";
 
@@ -43,7 +43,7 @@ beforeEach(async () => {
 	jest.spyOn(console, "warn").mockImplementation(() => {});
 	jest.spyOn(console, "log").mockImplementation(() => {});
 	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) =>
-		String(url).endsWith("/iss") ? server() : jsonResponse({ launches: { result: [] }, people: [] }),
+		String(url).endsWith("/iss") ? server() : jsonResponse({ ...schedule([]), people: [] }),
 	);
 	restartIss();
 	await AsyncStorage.clear();

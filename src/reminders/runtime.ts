@@ -3,7 +3,7 @@ import { useRootNavigationState, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
-import { launchesFeed } from "@/api/feeds";
+import { launchesFeed, legacyLaunchesFeed } from "@/api/feeds";
 import { useAppActive } from "@/components/use-app-active";
 import { usePassSync } from "@/iss/runtime";
 import { useIssState } from "@/iss/store";
@@ -13,7 +13,7 @@ import { usePingInFlight, usePingSync } from "@/voyager/runtime";
 import { watchWidgetFeed, widgetSupported } from "@/widget/update";
 
 import { alertsInterval, setBackgroundRefresh, widgetInterval } from "./background";
-import { remindersSupported } from "./notifications";
+import { alertLaunchId, remindersSupported } from "./notifications";
 import { getReminderState, syncReminders, useReminders, watchLaunchFeed } from "./store";
 
 if (remindersSupported()) {
@@ -32,11 +32,17 @@ function useReminderSync() {
 	useEffect(() => {
 		if (!remindersSupported()) return;
 		const unwatch = watchLaunchFeed();
-		void syncReminders();
+		/** No screen needs the old schedule to be loaded, so this does, while reminders from it remain. */
+		const refreshFeeds = () => {
+			const { followed, legacy } = getReminderState();
+			if (followed.length) launchesFeed.refreshIfStale();
+			if (legacy.length) legacyLaunchesFeed.refreshIfStale();
+		};
+		void syncReminders().then(refreshFeeds);
 		const subscription = AppState.addEventListener("change", (status) => {
 			if (status !== "active") return;
 			void syncReminders();
-			if (getReminderState().followed.length) launchesFeed.refreshIfStale();
+			refreshFeeds();
 		});
 		return () => {
 			unwatch();
@@ -55,7 +61,8 @@ function useBackgroundRegistration() {
 	const passes = useIssState();
 	const ping = usePingInFlight();
 	const active = useAppActive();
-	const hasAlerts = reminders.followed.length > 0 || passes.alertsOn || ping.isInFlight;
+	const hasLaunches = reminders.followed.length > 0 || reminders.legacy.length > 0;
+	const hasAlerts = hasLaunches || passes.alertsOn || ping.isInFlight;
 	// Turning it down or off has to wait until all three are known to be off, and until the app is in use. The task
 	// can drop the last bell itself, and changing its registration while it runs loses or cancels that run.
 	const isKnown = reminders.isLoaded && passes.isLoaded && ping.isLoaded;
@@ -70,10 +77,10 @@ let opened: string | undefined;
 
 function open(router: ReturnType<typeof useRouter>, response: Notifications.NotificationResponse) {
 	const { date, request } = response.notification;
-	const id = request.content.data?.launchId;
+	const id = alertLaunchId(request.content.data?.launchId);
 	const isPass = isPassAlert(request.identifier);
 	const isPing = isPingAlert(request.identifier);
-	if (typeof id !== "number" && !isPass && !isPing) return;
+	if (id === undefined && !isPass && !isPing) return;
 	// A cold start can report the same tap both as the last response and to the listener.
 	const tap = `${request.identifier} ${date}`;
 	if (tap === opened) return;
@@ -86,7 +93,7 @@ function open(router: ReturnType<typeof useRouter>, response: Notifications.Noti
 		const start = alertPassStart(request.identifier);
 		router.navigate({ pathname: "/iss/guide", params: { start } }, { withAnchor: true });
 	} else {
-		router.navigate({ pathname: "/launches/[id]", params: { id: id as number } }, { withAnchor: true });
+		router.navigate({ pathname: "/launches/[id]", params: { id: id! } }, { withAnchor: true });
 	}
 }
 

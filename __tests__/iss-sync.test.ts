@@ -18,7 +18,7 @@ import { togglePassAlerts } from "@/iss/toggle";
 import { backgroundTaskName, refreshInBackground } from "@/reminders/background";
 import { followLaunch, restartReminders, syncReminders, unfollowLaunch } from "@/reminders/store";
 
-import { jsonResponse, makeLaunch } from "./helpers/fixtures";
+import { confirmed, jsonResponse, makeLaunch, schedule as scheduleOf } from "./helpers/fixtures";
 import { chicago, feed, start, sydney } from "./helpers/iss";
 import * as notifications from "./helpers/notifications-mock";
 
@@ -26,19 +26,19 @@ const { system } = notifications;
 const { Success, Failed } = BackgroundTask.BackgroundTaskResult;
 const key = "spacebits.iss-passes";
 const hour = 60 * 60_000;
-const crew = makeLaunch({ id: 1, name: "Crew-12", t0: "2099-01-10T12:00Z" });
+const crew = makeLaunch({ name: "Crew-12", ...confirmed("2099-01-10T12:00:00Z") });
 
 let clock = start;
 /** What the server has. */
 let trajectory: unknown = feed;
 let schedule: unknown[] = [crew];
 const serve = jest.fn(async (url: RequestInfo | URL) =>
-	jsonResponse(String(url).endsWith("/iss") ? trajectory : { launches: { result: schedule } }),
+	jsonResponse(String(url).endsWith("/iss") ? trajectory : scheduleOf(schedule)),
 );
 const offline = (path: string) =>
 	serve.mockImplementation(async (url) => {
 		if (String(url).endsWith(path)) throw new Error("offline");
-		return jsonResponse(String(url).endsWith("/iss") ? trajectory : { launches: { result: schedule } });
+		return jsonResponse(String(url).endsWith("/iss") ? trajectory : scheduleOf(schedule));
 	});
 const fetched = () => serve.mock.calls.filter(([url]) => String(url).endsWith("/iss")).length;
 
@@ -315,7 +315,7 @@ describe("pass alerts", () => {
 
 		await setAlertsOn(true);
 		await settle();
-		await unfollowLaunch(1);
+		await unfollowLaunch(crew.id);
 		await syncReminders();
 		expect(identifiers("launch-reminder:")).toHaveLength(0);
 		expect(identifiers("iss-pass:")).toHaveLength(2);
@@ -459,7 +459,7 @@ describe("background refresh", () => {
 		await followLaunch(crew, clock);
 		await syncReminders();
 		system.held.clear();
-		offline("/upcomingLaunches");
+		offline("/upcoming-launches");
 		clock += 7 * hour;
 
 		expect(await refreshInBackground()).toBe(Failed);
@@ -473,7 +473,7 @@ describe("background refresh", () => {
 		await followLaunch(crew, clock);
 		await syncReminders();
 		offline("/iss");
-		schedule = [{ ...crew, t0: "2099-02-01T00:00Z" }];
+		schedule = [{ ...crew, ...confirmed("2099-02-01T00:00:00Z") }];
 		clock += 7 * hour;
 
 		expect(await refreshInBackground()).toBe(Failed);
@@ -489,7 +489,7 @@ describe("background refresh", () => {
 	it("still sets pass alerts when the saved reminders can't be read", async () => {
 		await watchPlace();
 		system.held.clear();
-		await AsyncStorage.setItem("spacebits.launch-reminders", "not json");
+		await AsyncStorage.setItem("spacebits.launch-reminders.v2", "not json");
 		restartReminders();
 
 		expect(await refreshInBackground()).toBe(Failed);

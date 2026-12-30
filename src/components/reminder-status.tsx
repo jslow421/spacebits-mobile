@@ -17,9 +17,11 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
 }
 
 interface Props {
-	id: number;
-	/** The time in the schedule on screen, if there is one. */
+	id: string;
+	/** The confirmed time in the schedule on screen, if there is one. */
 	anchor?: Anchor;
+	/** True when that schedule says the launch is on hold. */
+	isOnHold?: boolean;
 	now: number;
 	/** What turns the reminder on or off. */
 	control: ReactNode;
@@ -30,26 +32,29 @@ interface Props {
 }
 
 /** Says what will and won't happen for one launch, going by what the system is actually holding. */
-export function ReminderStatus({ id, anchor, now, control, isListed = true, isOutdated = false }: Props) {
+export function ReminderStatus({
+	id,
+	anchor,
+	now,
+	control,
+	isListed = true,
+	isOnHold = false,
+	isOutdated = false,
+}: Props) {
 	const { followed, alerts, permitted, exact, channelOff } = useReminders();
 	if (!remindersSupported()) return null;
 
 	const entry = followed.find((candidate) => candidate.id === id);
 	const time = entry ? entry.anchor : anchor;
 	const event = time?.kind === "window" ? "the launch window opens" : "liftoff";
-	// A bell turned on again is set from the time on screen, which only helps while that time is still to come.
-	const waiting = [
-		"The schedule is out of date, so alerts won’t change until a newer one arrives.",
-		anchor && anchor.time > now && "Turning the bell off and on uses the launch time now on this screen.",
-	]
-		.filter(Boolean)
-		.join(" ");
+	const waiting = "The schedule is out of date, so alerts won’t change until a newer one arrives.";
 
 	function status() {
 		if (!entry) {
 			return (
 				<Text style={styles.text}>
 					Turn on the bell for alerts 24 hours, 1 hour and 10 minutes before {event}.
+					{!anchor && " No time is confirmed yet."}
 				</Text>
 			);
 		}
@@ -57,7 +62,7 @@ export function ReminderStatus({ id, anchor, now, control, isListed = true, isOu
 			return (
 				<Text style={styles.warning}>
 					This launch was moved or pulled from the schedule, so its alerts are off.{" "}
-					{isOutdated && anchor ? waiting : "They’re set again if it’s listed with a new time."}
+					{isOutdated ? waiting : "They’re set again if it’s listed with a confirmed time."}
 				</Text>
 			);
 		}
@@ -74,11 +79,12 @@ export function ReminderStatus({ id, anchor, now, control, isListed = true, isOu
 			);
 		}
 		if (!time) {
-			if (isOutdated && anchor) return <Text style={styles.text}>No alerts are set. {waiting}</Text>;
+			if (isOutdated) return <Text style={styles.text}>No alerts are set. {waiting}</Text>;
 			return (
 				<Text style={styles.text}>
-					Alerts will be set once a time is announced. The app has to refresh to notice. It tries in the
-					background, but opening the app is the only sure way.
+					{isOnHold ? "This launch is on hold, so no alerts are set." : "No time is confirmed."} The bell
+					stays on, and alerts will be set once a time is confirmed. The app has to refresh to notice. It
+					tries in the background, but opening the app is the only sure way.
 				</Text>
 			);
 		}

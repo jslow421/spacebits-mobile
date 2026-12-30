@@ -26,37 +26,44 @@ The app opens on the Tonight tab, one local answer for the coming night. Tonight
 
 - **Next ISS pass** for the viewing place saved on the ISS tab, from the same calculation, saying whether it is tonight or later.
 - **Aurora outlook**: the highest Kp forecast for what is left of the night, from `/space-weather`, worked out as on the website. Kp describes the whole planet, so it says nothing about the chance of seeing aurora from any one place.
-- **Launches before morning**: those with a liftoff time or window before 06:00. A launch that only has a date isn't placed in the night. With none to list, the next launch is shown instead.
+- **Launches before morning**: those with a confirmed liftoff time before 06:00. A hold, a tentative time or an estimate isn't placed in the night, whatever date it has. With none to list, the next launch is shown instead.
 - **Closest asteroid** in today's near-Earth object feed.
 - **Ping Voyager**, the way into the simulation below, saying when the last ping arrives.
 
 Each part loads and fails on its own, and a pull reloads all of them (on the web, a Refresh button does). Nothing fetches the ISS trajectory until a place is saved. After that, because this screen opens with the app, it is downloaded again only once the last one is over six hours old, or no longer reaches the present.
 
+## Launch schedule
+
+The Launches and Tonight tabs, each launch, reminders and the widget share one schedule from `/upcoming-launches`: up to 25 launches from Launch Library 2, soonest first, collected every 15 minutes. No key is needed, and the app never calls Launch Library itself.
+
+- Only a confirmed time (`liftoff_at`, with status “Go” to the second or minute) is shown as a time, counted down to or used for alerts. It's shown in the phone's time zone.
+- Anything else shows its status and only as much of the date as is known, in UTC: a day, week, month, quarter, half or year.
+- A launch whose time has passed says so, and nothing about how it went.
+- A schedule collected over an hour ago is out of date. The screens say how old it is and hide countdowns. Alerts that are set stay as they are, no new ones are set, and the widget keeps what it has.
+- A response with any row the app can't read is refused whole, and the last good one stays on screen. The same goes for an error. After a 503 the app waits at least 60 seconds before asking again. “Offline” and “unavailable” are told apart, and both differ from a schedule with no launches in it.
+- The schedule is held in memory, not saved, so a cold start with no signal has nothing to show.
+
+Links take the launch's UUID: `spacebits://launches/<uuid>` opens the app, and Share sends `https://www.spacebits.net/upcominglaunches#launch-<uuid>`, which needs the website's move to Launch Library 2 to be released. A numeric link from the old schedule opens a saved reminder if there is one, and otherwise says that it has expired.
+
 ## Launch results
 
-“Launch results” on the Launches tab lists up to 20 recent launches and how each one went, from `/launch-results`. Outcomes are collected hourly. The screen shows when that last happened, and warns once it was more than three hours ago. The ids differ from the schedule's, so a launch there isn't matched to its result.
-
-## Out of date schedule
-
-`/upcomingLaunches` can say when the backend last fetched the schedule, in `collected_at`. More than two hours on, the app treats that schedule as out of date, whether it has just arrived or has been sitting on a phone with no signal. A response without the field is never treated that way.
-
-- The launches list, each launch and the Tonight tab say how old it is. The launches stay listed.
-- It doesn't move or cancel alerts that are already set, or forget a followed launch. Turning a bell on still works, from the last known time, and says so.
-- The widget keeps what it has until a newer schedule arrives.
+“Launch results” on the Launches tab lists up to 20 recent launches and how each one went, from `/launch-results`. Outcomes are collected hourly. The screen shows when that last happened, and warns once it was more than three hours ago. The IDs are the same as the schedule's, but the two are loaded and shown separately.
 
 ## Launch reminders
 
-Each launch has a bell. Turning it on sets alerts 24 hours, 1 hour and 10 minutes before liftoff. When there's no exact liftoff time yet, they count back from the opening of the launch window, and say so. They are local notifications: there is no push server and no account. The app asks for permission the first time a bell is turned on.
+Each launch has a bell. Turning it on sets alerts 24 hours, 1 hour and 10 minutes before the confirmed liftoff time. They are local notifications: there is no push server and no account. The app asks for permission the first time a bell is turned on.
 
 The app brings the scheduled alerts up to date each time it loads the schedule, when it returns to the foreground, and from a background task.
 
 What to expect:
 
 - **A change in the schedule is only noticed when the app loads it.** Background refresh is best effort: the system decides when it runs, often hours apart on iOS, and not at all on the iOS simulator or after the app is swiped away there. Until a refresh, alerts fire at the old time.
-- A launch without any exact time keeps its bell on, and gets alerts once a time is announced.
-- The feed only holds the next five launches. Followed launches that aren't in it are listed under the schedule, where they can be turned off, unless their time has passed.
+- A launch without a confirmed time keeps its bell on, and gets alerts once one is confirmed. A hold, or a time that's no longer confirmed, cancels the alerts and keeps the bell.
+- A launch that slips keeps its ID, so its alerts move with it.
+- Followed launches that aren't among the 25 listed are shown under the schedule, where they can be turned off, unless their time has passed.
     - If the schedule already reaches past a missing launch's time, it was moved or pulled, so its alerts are cancelled. They're set again if it's listed with a new time.
     - If a missing launch is later than everything listed, its alerts stay at the last time listed. A change to that time can't be seen until it's listed again.
+- A failed load changes no alerts.
 - A followed launch is forgotten four weeks after its time. One that was moved, or never had a time, is forgotten after three months out of the feed.
 - Android 14 and later don't allow exact alarms until the person turns them on, so alerts may arrive late. The app says so and links to the setting, and such alerts give the time rather than how long is left.
 - The app also says when the "Launch reminders" notification category has been turned off on Android.
@@ -65,6 +72,26 @@ What to expect:
 - The app's data is kept out of Android backup, so bells aren't restored to a new phone. (Some manufacturers' phone-to-phone transfer may copy it anyway.)
 
 Try them in a development build (`npx expo run:ios` or `npx expo run:android`). Expo Go can't run the background task, and doesn't use this app's Android permissions.
+
+### Reminders saved before Launch Library 2
+
+Earlier builds followed launches by RocketLaunch.Live's numbers, which have no link to the new UUIDs. The app never matches them by name or date. After an upgrade:
+
+- They're listed apart on the Launches tab, and can be turned off. Their alerts stay set, and the app keeps them up to date from the old `/upcomingLaunches`, which it only calls while any remain. The window alerts of the old schedule keep working.
+- The person can replace one with a launch on the new schedule, from the old reminder or from the launch. That turns off the old alerts and follows the new launch.
+- Turning on a bell while old reminders remain first asks whether it's for one of them, so that one launch doesn't alert twice.
+- If the old schedule answers with errors, or stays out of date, for a day after it was last read, their alerts are paused and the app says why. The reminders are kept, and resume if it answers again. Being offline pauses nothing.
+
+The new follows are saved under `spacebits.launch-reminders.v2`. The old ones stay under `spacebits.launch-reminders`, in the same form as before.
+
+### Rolling back
+
+Rolling back means reverting the Launch Library 2 commit and rebuilding, then installing that build over this one. The older build reads only `spacebits.launch-reminders`:
+
+- Old reminders that weren't replaced or turned off are still there, with their alerts, including any that were paused. There are no duplicates.
+- **Reminders set or replaced on the new schedule don't carry over.** The older build cancels their alerts the first time it syncs, so those launches alert no one until they're followed again. They stay saved, unused, and come back with the next upgrade.
+- A launch followed again in the older build and also still saved from before alerts twice after upgrading again, until one of the two is turned off. It will be listed with the old reminders.
+- The widget may show the newer data, credited to RocketLaunch.Live, until the older build writes it again. A tap on it then, or an app link with a UUID, says the launch isn't on the schedule.
 
 ## People in space
 
@@ -113,15 +140,15 @@ Without notification permission, and in a browser, a ping can still be sent but 
 
 ## Home screen widget
 
-On iOS and Android, a widget shows the next launch: the mission, the vehicle and provider where there's room, and the day and time in the phone's time zone, never a countdown. A launch with only a window says when the window opens, and one with only a date shows the date, until that day, month or quarter is over everywhere. Tapping it opens that launch.
+On iOS and Android, a widget shows the next launch: the mission, the vehicle and provider where there's room, its status, and the day and time in the phone's time zone, never a countdown. A launch without a confirmed time shows only as much of the date as is known, until that day, month or quarter is over everywhere. Tapping it opens that launch.
 
 What to expect:
 
 - **It needs a development build** (`npx expo run:ios` or `npx expo run:android`). Expo Go has no widgets, and neither does the web. Adding this feature added native code, so development builds made before it need rebuilding. Signing an iOS build for a phone takes an Apple team that can create the app group that the app and the widget share.
 - Until the app has loaded the schedule, the widget asks you to open it.
-- The app writes the widget each time it loads the schedule. While the app is closed, the background task fetches the schedule for it if it was last written over an hour ago. There's no telling whether a widget has been placed, so on phones the task is now always registered. With no bells or pass alerts on and no Voyager ping on its way, the system is asked to run it at most hourly rather than every 15 minutes. That slower pace is only set while the app is in use, so if the last of them ends with the app closed, the task stays at 15 minutes until the app is next opened.
-- **On iOS the widget moves on by itself.** It's told in advance what to show as each listed time or date passes. A change to the schedule still has to be loaded by the app.
-- **On Android it shows what was last written**, so a launch can stay on it after its time until the next refresh.
+- The app writes the widget each time it loads a current schedule. While the app is closed, the background task fetches the schedule for it if it was last written over an hour ago. There's no telling whether a widget has been placed, so on phones the task is now always registered. With no bells or pass alerts on and no Voyager ping on its way, the system is asked to run it at most hourly rather than every 15 minutes. That slower pace is only set while the app is in use, so if the last of them ends with the app closed, the task stays at 15 minutes until the app is next opened.
+- **On iOS the widget moves on by itself.** It's told in advance what to show as each listed time or date passes, and to say that it may be out of date an hour after the schedule was collected. With background refreshes often hours apart, it will say that often. A change to the schedule still has to be loaded by the app.
+- **On Android it shows what was last written**, with the time the schedule was collected, so a launch can stay on it after its time until the next refresh.
 - Background refresh is as best effort as it is for launch reminders, so either platform can be hours behind. On iOS there is none on the simulator, or after the app is swiped away.
 - The small size on iOS leaves out the vehicle and provider. Android doesn't say how big a widget is, so it has one layout: make it two cells wide for the small size. A long mission name is cut to one line there. Large text settings can cut off the bottom lines.
 
@@ -138,6 +165,16 @@ CI runs the same three on pull requests and pushes to `main`, then bundles the a
 ## Releases
 
 When that passes on a push to `main`, CI publishes a GitHub release tagged `v<version>-build.<run number>`, taking the version from `expo.version` in `app.json`. The notes are generated by GitHub. A release marks a commit that passed CI; no app binaries are built or submitted to the stores.
+
+### Launch Library 2 rollout
+
+The last release on RocketLaunch.Live is `v1.0.0-build.26`. The first on Launch Library 2 is the release CI publishes for the commit that makes the switch. Both are version 1.0.0, so only the build number tells them apart. There is no runtime switch between the sources: see [Rolling back](#rolling-back).
+
+What still depends on `/upcomingLaunches`, for retiring it:
+
+- Builds up to `v1.0.0-build.26`, for everything about launches.
+- Later builds, only on phones that still hold reminders saved by those. Once it's gone, their alerts pause after a day.
+- A rollback of the switch.
 
 ## Configuration
 
@@ -166,4 +203,4 @@ The app talks to `https://api.spacebits.net` with no setup. To point it elsewher
 | `src/widget/`     | Home screen widget layouts and updates    |
 | `__tests__/`      | Jest tests                                |
 
-Launch schedule data is provided by [RocketLaunch.Live](https://www.rocketlaunch.live). Launch results are from [The Space Devs](https://thespacedevs.com).
+Launch schedule data and launch results are from [The Space Devs](https://thespacedevs.com/llapi)' Launch Library 2. Reminders saved by earlier builds are checked against [RocketLaunch.Live](https://www.rocketlaunch.live) until they're replaced or turned off.

@@ -1,7 +1,8 @@
-import type { Launch } from "@/api/models";
+import type { Launch, LegacyLaunch } from "@/api/models";
 
 import { formatDayAndTime } from "./format";
-import { launchTitle, parseTime, windowOpening } from "./launches";
+import { hasPassed, launchTitle, liftoffTime, parseTime } from "./launches";
+import { legacyAnchor, legacyTitle } from "./legacy-launches";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -15,27 +16,36 @@ export const offsets = [
 
 export type OffsetKey = (typeof offsets)[number]["key"];
 
-/** The time that alerts count back from, and what happens at it. */
+/** The time that alerts count back from, and what happens at it. Only the old schedule's can be a window. */
 export interface Anchor {
 	time: number;
 	kind: "liftoff" | "window";
 }
 
+/** A Launch Library UUID, or a numeric ID from the old schedule. */
+export type ReminderId = string | number;
+
 /** A launch with its bell on. Kept whole, so that alerts survive the launch leaving the feed. */
-export interface Followed {
-	id: number;
+export interface Followed<Id extends ReminderId = ReminderId> {
+	id: Id;
 	title: string;
-	/** Missing until the provider announces a time. */
+	/** Missing until a time is confirmed. */
 	anchor?: Anchor;
 	/** When the feed last listed it. */
 	seenAt: number;
 	/** The schedule has gone past its time without it, so that time no longer holds. */
 	moved?: boolean;
+	/** The old schedule can no longer be checked, so no alerts are set from it. */
+	paused?: boolean;
+	/** When the old schedule was last read successfully. */
+	checkedAt?: number;
+	/** The old reminder that this one takes the place of, until that has been removed. */
+	replaces?: number;
 }
 
 export interface Alert {
 	identifier: string;
-	launchId: number;
+	launchId: ReminderId;
 	offset: OffsetKey;
 	fireAt: number;
 	anchor: Anchor;
@@ -52,51 +62,88 @@ export interface PendingAlert {
 	signature?: string;
 }
 
+/** What a schedule says about its launches. */
+export interface Listing<Id extends ReminderId> {
+	launches: { entry: Followed<Id>; passed: boolean }[];
+	/** How far into the future it reaches. For comparing only: alerts are never set from it. */
+	end: number;
+}
+
 const identifierPrefix = "launch-reminder:";
 /** A date this close can pass before the system accepts it. */
 const leadTime = 5_000;
 /** Long enough for a launch that slipped to turn up again with its new time. */
 const forgetPassedAfter = 28 * day;
 const forgetUnseenAfter = 90 * day;
+/** How long the old schedule can be failing before its alerts stop being trusted. */
+const pauseAfter = day;
 
 export function launchAnchor(launch: Launch): Anchor | undefined {
-	const liftoff = parseTime(launch.t0);
-	if (liftoff !== undefined) return { time: liftoff, kind: "liftoff" };
-	const opens = windowOpening(launch);
-	return opens === undefined ? undefined : { time: opens, kind: "window" };
+	const liftoff = liftoffTime(launch);
+	return liftoff === undefined ? undefined : { time: liftoff, kind: "liftoff" };
 }
 
-export function follow(launch: Launch, seenAt: number): Followed {
+export function follow(launch: Launch, seenAt: number): Followed<string> {
 	return { id: launch.id, title: launchTitle(launch), anchor: launchAnchor(launch), seenAt };
 }
 
-/** How far into the future the response reaches. For comparing only: alerts are never set from a sort date. */
-function scheduleEnd(launches: Launch[]): number {
-	return Math.max(...launches.map(({ sort_date }) => (sort_date ? Number(sort_date) * 1000 : NaN)).filter(isFinite));
+const latest = (times: (number | undefined)[]) =>
+	Math.max(...times.filter((time): time is number => time !== undefined && Number.isFinite(time)));
+
+export function listing(launches: Launch[], seenAt: number): Listing<string> {
+	return {
+		launches: launches.map((launch) => ({ entry: follow(launch, seenAt), passed: hasPassed(launch, seenAt) })),
+		end: latest(launches.map(({ net }) => parseTime(net))),
+	};
+}
+
+export function legacyListing(launches: LegacyLaunch[], seenAt: number): Listing<number> {
+	return {
+		launches: launches.map((launch) => ({
+			entry: { id: launch.id, title: legacyTitle(launch), anchor: legacyAnchor(launch), seenAt },
+			// The old schedule keeps the time on a launch after it has passed.
+			passed: false,
+		})),
+		end: latest(launches.map(({ sort_date }) => (sort_date ? Number(sort_date) * 1000 : undefined))),
+	};
 }
 
 /**
- * Brings followed launches up to date with a successful feed response. The feed holds the next few launches
- * in order, so one that is missing although its time is before the last of them has moved or been pulled.
- * One that is later than all of them may just not fit, and stays as it was.
+ * Brings followed launches up to date with a successful response. A schedule holds the next launches in order,
+ * so one that is missing although its time is before the last of them has moved or been pulled. One that is
+ * later than all of them may just not fit, and stays as it was.
  */
-export function updateFollowed(followed: Followed[], launches: Launch[], loadedAt: number): Followed[] {
-	const byId = new Map(launches.map((launch) => [launch.id, launch]));
-	const end = scheduleEnd(launches);
+export function updateFollowed<Id extends ReminderId>(
+	followed: Followed<Id>[],
+	{ launches, end }: Listing<Id>,
+	loadedAt: number,
+): Followed<Id>[] {
+	const byId = new Map(launches.map((launch) => [launch.entry.id, launch]));
 	return followed.map((entry) => {
 		const launch = byId.get(entry.id);
-		if (launch) return follow(launch, loadedAt);
-		// A time that has passed says nothing: launches leave the feed once they have flown.
 		const time = entry.anchor?.time;
+		if (launch) {
+			// Once a time has passed the schedule stops confirming it, which is no reason to forget when it was.
+			const anchor = launch.entry.anchor ?? (launch.passed && time! <= loadedAt ? entry.anchor : undefined);
+			return { ...launch.entry, anchor, replaces: entry.replaces };
+		}
+		// A time that has passed says nothing: launches leave the feed once they have flown.
 		return time !== undefined && time > loadedAt && time < end ? { ...entry, moved: true } : entry;
 	});
+}
+
+/** Stops trusting the old schedule's times once it has gone unread for too long. The follows are kept. */
+export function pauseUnchecked(followed: Followed<number>[], now: number): Followed<number>[] {
+	return followed.map((entry) =>
+		now - (entry.checkedAt ?? entry.seenAt) > pauseAfter ? { ...entry, paused: true } : entry,
+	);
 }
 
 /**
  * Forgets launches that are well past. Ones without a time that still holds, because none was announced or
  * the launch moved, are forgotten only after months out of the feed.
  */
-export function pruneFollowed(followed: Followed[], now: number): Followed[] {
+export function pruneFollowed<Id extends ReminderId>(followed: Followed<Id>[], now: number): Followed<Id>[] {
 	return followed.filter(({ anchor, moved, seenAt }) =>
 		anchor && !moved ? anchor.time > now - forgetPassedAfter : seenAt > now - forgetUnseenAfter,
 	);
@@ -111,8 +158,8 @@ function alertBody({ kind, time }: Anchor, before: string, exact: boolean): stri
 }
 
 /** Every alert for a launch, including ones whose time has gone by. */
-export function alertsFor({ id, title, anchor, moved }: Followed, exact: boolean): Alert[] {
-	if (!anchor || moved) return [];
+export function alertsFor({ id, title, anchor, moved, paused }: Followed, exact: boolean): Alert[] {
+	if (!anchor || moved || paused) return [];
 	return offsets.map(({ key, before, label }) => {
 		const fireAt = anchor.time - before;
 		const body = alertBody(anchor, label, exact);

@@ -1,7 +1,7 @@
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 
-import { issFeed, launchesFeed } from "@/api/feeds";
+import { issFeed, launchesFeed, legacyLaunchesFeed } from "@/api/feeds";
 import { getIssState, loadIss, refetchAfter, syncPassAlerts, updateForecast } from "@/iss/store";
 import { getPingState, loadPing, syncPing } from "@/voyager/store";
 import { isWidgetDue, updateWidget } from "@/widget/update";
@@ -17,14 +17,22 @@ export const widgetInterval = 60;
 async function refreshLaunches(): Promise<boolean> {
 	// Bells that can't be read make this a failure, but are no reason to leave the widget behind.
 	const isRead = await attempt(() => loadReminders().then(() => true));
-	const isFollowing = getReminderState().followed.length > 0;
-	if (!isFollowing && !(await isWidgetDue())) return isRead;
-	await launchesFeed.refresh();
-	if (launchesFeed.getState().failed) return false;
-	// Alerts before the widget, in case the system cuts the task short.
+	const { followed, legacy } = getReminderState();
+	const isFollowing = followed.length > 0 || legacy.length > 0;
+	const needsSchedule = followed.length > 0 || (await isWidgetDue());
+	if (!isFollowing && !needsSchedule) return isRead;
+	// The old schedule is only for reminders saved from it, and only while any are left.
+	const needsLegacy = legacy.length > 0;
+	await Promise.all([needsSchedule && launchesFeed.refresh(), needsLegacy && legacyLaunchesFeed.refresh()]);
+	// Alerts before the widget, in case the system cuts the task short. A failed load changes no times, but it
+	// still counts against an old schedule that can't be read.
 	const synced = !isFollowing || (await syncReminders());
-	const written = await updateWidget();
-	return isRead && synced && written;
+	const written = !needsSchedule || (await updateWidget());
+	// Once its alerts are paused, the old schedule failing is expected, and shouldn't count against the task.
+	const isLegacyMissed =
+		legacyLaunchesFeed.getState().failed && getReminderState().legacy.some(({ paused }) => !paused);
+	const fetched = !(needsSchedule && launchesFeed.getState().failed) && !(needsLegacy && isLegacyMissed);
+	return isRead && synced && written && fetched;
 }
 
 async function refreshPasses(): Promise<boolean> {

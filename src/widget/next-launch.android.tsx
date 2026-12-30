@@ -46,8 +46,9 @@ function NextLaunch(props: WidgetProps) {
 					{props.time}
 				</Text>
 			)}
+			{/* A widget written before an upgrade has no footer, and its data is from the old source. */}
 			<Text color={muted} maxLines={1} style={{ fontSize: 9 }}>
-				Data by RocketLaunch.Live
+				{props.footer || "Data by RocketLaunch.Live"}
 			</Text>
 		</Column>
 	);

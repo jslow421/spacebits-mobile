@@ -8,7 +8,7 @@ import { followLaunch, getReminderState, restartReminders, syncReminders, unfoll
 import { sendPing } from "@/voyager/send";
 import { getPingState, loadPing, restartPing, startPing, syncPing } from "@/voyager/store";
 
-import { jsonResponse, makeLaunch } from "./helpers/fixtures";
+import { confirmed, jsonResponse, makeLaunch, schedule, uuid } from "./helpers/fixtures";
 import * as notifications from "./helpers/notifications-mock";
 
 const { system } = notifications;
@@ -324,11 +324,10 @@ describe("after a restart", () => {
 });
 
 describe("alongside other alerts", () => {
-	const t0 = "2099-01-10T12:00Z";
-	const launch = makeLaunch({ id: 1, name: "Crew-12", t0 });
+	const launch = makeLaunch({ name: "Crew-12", ...confirmed("2099-01-10T12:00:00Z") });
 
 	beforeEach(async () => {
-		globalThis.fetch = jest.fn(async () => jsonResponse({ launches: { result: [launch] } }));
+		globalThis.fetch = jest.fn(async () => jsonResponse(schedule([launch])));
 		await launchesFeed.refresh();
 		await send();
 	});
@@ -338,9 +337,9 @@ describe("alongside other alerts", () => {
 		await syncReminders();
 
 		expect(held()).toHaveLength(4);
-		expect(getReminderState().alerts[1]).toHaveLength(3);
+		expect(getReminderState().alerts[uuid(1)]).toHaveLength(3);
 
-		await unfollowLaunch(1);
+		await unfollowLaunch(uuid(1));
 		await syncReminders();
 		expect(held()).toEqual([identifier]);
 	});

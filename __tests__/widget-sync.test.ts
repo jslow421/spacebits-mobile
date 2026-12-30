@@ -7,7 +7,7 @@ import { refreshInBackground } from "@/reminders/background";
 import { followLaunch, restartReminders, syncReminders } from "@/reminders/store";
 import { watchWidgetFeed, widgetSupported } from "@/widget/update";
 
-import { jsonResponse, makeLaunch } from "./helpers/fixtures";
+import { confirmed, jsonResponse, makeLaunch, schedule } from "./helpers/fixtures";
 import * as notifications from "./helpers/notifications-mock";
 
 // As in a build that has the native module. Jest passes for Expo Go unless it says otherwise.
@@ -23,18 +23,18 @@ jest.mock("@/widget/next-launch", () => ({ __esModule: true, default: mockWidget
 
 const { Success, Failed } = BackgroundTask.BackgroundTaskResult;
 const hour = 60 * 60_000;
-const crew = makeLaunch({ id: 1, name: "Crew-12", t0: "2099-01-10T12:00Z" });
+const crew = makeLaunch({ name: "Crew-12", ...confirmed("2099-01-10T12:00:00Z") });
 
 let clock = Date.parse("2098-06-01T00:00Z");
 
 function serve(status = 200) {
-	globalThis.fetch = jest.fn(async () => jsonResponse({ launches: { result: [crew] } }, status));
+	globalThis.fetch = jest.fn(async () => jsonResponse(schedule([crew]), status));
 }
 
 /** As the backend answers when it last collected the schedule `age` ago. */
 function serveCollected(age: number) {
-	const collected_at = new Date(clock - age).toISOString();
-	globalThis.fetch = jest.fn(async () => jsonResponse({ collected_at, launches: { result: [crew] } }));
+	const updatedAt = new Date(clock - age).toISOString();
+	globalThis.fetch = jest.fn(async () => jsonResponse(schedule([crew], updatedAt)));
 }
 
 beforeEach(async () => {
@@ -113,7 +113,9 @@ describe("in the app", () => {
 		await settle();
 		unwatch();
 
-		expect(mockWidget.updateSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Crew-12" }));
+		expect(mockWidget.updateSnapshot).toHaveBeenLastCalledWith(
+			expect.objectContaining({ title: "Crew-12", footer: expect.stringContaining("as of") }),
+		);
 		expect(mockWidget.updateTimeline).not.toHaveBeenCalled();
 	});
 
@@ -147,6 +149,13 @@ describe("in the background", () => {
 		expect(mockWidget.updateTimeline).toHaveBeenCalledTimes(2);
 	});
 
+	it("is due at once after an upgrade, whenever the old version last wrote", async () => {
+		await AsyncStorage.setItem("spacebits.next-launch-widget", String(clock));
+
+		expect(await refreshInBackground()).toBe(Success);
+		expect(mockWidget.updateTimeline).toHaveBeenCalledTimes(1);
+	});
+
 	it("writes the widget on every fetch made for reminders", async () => {
 		notifications.system.grant();
 		await followLaunch(crew, clock);
@@ -165,7 +174,7 @@ describe("in the background", () => {
 		await syncReminders();
 		notifications.scheduleNotificationAsync.mockClear();
 		globalThis.fetch = jest.fn(async () =>
-			jsonResponse({ launches: { result: [{ ...crew, t0: "2099-02-01T12:00Z" }] } }),
+			jsonResponse(schedule([{ ...crew, ...confirmed("2099-02-01T12:00:00Z") }])),
 		);
 
 		await refreshInBackground();
@@ -207,7 +216,7 @@ describe("in the background", () => {
 	});
 
 	it("still writes the widget when the saved bells can't be read", async () => {
-		await AsyncStorage.setItem("spacebits.launch-reminders", "not json");
+		await AsyncStorage.setItem("spacebits.launch-reminders.v2", "not json");
 
 		expect(await refreshInBackground()).toBe(Failed);
 		expect(mockWidget.updateTimeline).toHaveBeenCalledTimes(1);

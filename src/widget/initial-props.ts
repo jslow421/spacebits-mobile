@@ -9,4 +9,5 @@ export const initialProps: WidgetProps = {
 	date: "Open SpaceBits to load the schedule",
 	time: "",
 	url: "spacebits://launches",
+	footer: "Data by The Space Devs",
 };

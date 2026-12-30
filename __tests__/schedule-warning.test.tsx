@@ -4,27 +4,22 @@ import { Alert, Platform } from "react-native";
 
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
-import { followLaunch, restartReminders, syncReminders } from "@/reminders/store";
+import { followLaunch, getReminderState, restartReminders, syncReminders } from "@/reminders/store";
 import { toggleReminder } from "@/reminders/toggle";
 
-import { jsonResponse, makeLaunch } from "./helpers/fixtures";
+import { confirmed, jsonResponse, makeLaunch, precision, schedule, status, uuid } from "./helpers/fixtures";
 import * as notifications from "./helpers/notifications-mock";
 
 const hour = 60 * 60_000;
 const launches = [
-	makeLaunch({ id: 1, name: "Crew-12", t0: "2099-01-05T12:00Z" }),
-	makeLaunch({ id: 2, name: "Transporter-20", date_str: "Q1 2099" }),
+	makeLaunch({ id: uuid(1), name: "Crew-12", ...confirmed("2099-01-05T12:00:00Z"), probability: 80 }),
+	makeLaunch({ id: uuid(2), name: "Transporter-20", net_precision: precision.quarter1 }),
 ];
 const warning = /Launch times may have changed\.$/;
 
-/** Serves a schedule collected `age` before the moment it's asked for, or one that doesn't say when. */
-const respondWith = (age?: number, result: Launch[] = launches) => {
-	globalThis.fetch = jest.fn(async () =>
-		jsonResponse({
-			collected_at: age === undefined ? undefined : new Date(Date.now() - age).toISOString(),
-			launches: { result },
-		}),
-	);
+/** Serves a schedule collected `age` before the moment it's asked for. */
+const respondWith = (age: number, result: Launch[] = launches) => {
+	globalThis.fetch = jest.fn(async () => jsonResponse(schedule(result, new Date(Date.now() - age).toISOString())));
 };
 
 const goOffline = () => {
@@ -59,8 +54,8 @@ afterEach(() => {
 
 describe.each([
 	["launches screen", "/launches"],
-	["launch screen", "/launches/1"],
-	["screen of a launch that isn't listed", "/launches/999"],
+	["launch screen", `/launches/${uuid(1)}`],
+	["screen of a launch that isn't listed", `/launches/${uuid(999)}`],
 ])("the %s", (_, url) => {
 	const open = async () => {
 		await renderRouter("./src/app", { initialUrl: url });
@@ -73,13 +68,11 @@ describe.each([
 		await open();
 
 		expect(screen.getByText("Last updated 3 hours ago. Launch times may have changed.")).toBeOnTheScreen();
+		expect(screen.queryByRole("timer")).not.toBeOnTheScreen();
 	});
 
-	it.each([
-		["is recent", hour],
-		["doesn't say when it was collected", undefined],
-	])("says nothing when the schedule %s", async (__, age) => {
-		respondWith(age);
+	it("says nothing when the schedule is recent", async () => {
+		respondWith(hour / 2);
 
 		await open();
 
@@ -92,9 +85,10 @@ describe.each([
 		expect(screen.queryByText(warning)).not.toBeOnTheScreen();
 
 		goOffline();
-		await wait(2 * hour + 60_000);
+		await wait(hour + 60_000);
 
-		expect(screen.getByText("Last updated 2 hours ago. Launch times may have changed.")).toBeOnTheScreen();
+		expect(screen.getByText("Last updated 1 hour ago. Launch times may have changed.")).toBeOnTheScreen();
+		expect(screen.queryByRole("timer")).not.toBeOnTheScreen();
 	});
 });
 
@@ -109,6 +103,7 @@ it("keeps the launches listed, and drops the warning once a fresh schedule arriv
 	await act(() => launchesFeed.refresh());
 
 	expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+	expect(screen.getByRole("timer")).toBeOnTheScreen();
 });
 
 /** Turns a launch's bell on beforehand, with notifications allowed. */
@@ -119,7 +114,7 @@ async function follow(launch: Launch) {
 }
 
 /** Loads a schedule collected `age` ago, then opens a launch's screen. */
-async function openLaunch(id: number, age: number, result: Launch[]) {
+async function openLaunch(id: string, age: number, result: Launch[]) {
 	respondWith(age, result);
 	await launchesFeed.refresh();
 	await syncReminders();
@@ -128,31 +123,31 @@ async function openLaunch(id: number, age: number, result: Launch[]) {
 }
 
 it("warns on the screen of a followed launch that isn't listed", async () => {
-	await follow(makeLaunch({ id: 999, name: "Europa Clipper", t0: "2099-03-01T12:00Z" }));
+	await follow(makeLaunch({ id: uuid(999), name: "Europa Clipper", ...confirmed("2099-03-01T12:00:00Z") }));
 
-	await openLaunch(999, 3 * hour, launches);
+	await openLaunch(uuid(999), 3 * hour, launches);
 
 	expect(screen.getByText(/^This launch isn’t in the current schedule/)).toBeOnTheScreen();
 	expect(screen.getByText("Last updated 3 hours ago. Launch times may have changed.")).toBeOnTheScreen();
 });
 
 describe("the reminder card while the schedule is out of date", () => {
-	const later = { ...launches[0], t0: "2099-01-07T12:00Z" };
+	const later = { ...launches[0], ...confirmed("2099-01-07T12:00:00Z") };
 	const promise = "If the time changes, alerts move once the app has refreshed.";
 	const waiting = /alerts won’t change until a newer one arrives\./;
-	const offAndOn = /Turning the bell off and on uses the launch time now on this screen\.$/;
 	const alertDays = () =>
 		[...notifications.system.held.values()].map((request) =>
 			new Date((request.trigger as { date: number }).date).toISOString().slice(0, 10),
 		);
 	const bell = () => screen.getByRole("switch", { name: "Reminders for Crew-12" });
 
-	it("doesn't promise that a refresh will move alerts, and turning the bell off and on does", async () => {
+	it("keeps the alerts that are set, and sets none when the bell is turned back on", async () => {
+		jest.spyOn(Alert, "alert").mockImplementation(() => {});
 		await follow(launches[0]);
 
-		await openLaunch(1, 3 * hour, [later]);
+		await openLaunch(uuid(1), 3 * hour, [later]);
 
-		expect(screen.getByText(waiting)).toHaveTextContent(offAndOn);
+		expect(screen.getByText(waiting)).toBeOnTheScreen();
 		expect(screen.queryByText(promise)).not.toBeOnTheScreen();
 		expect(alertDays().sort()).toEqual(["2099-01-04", "2099-01-05", "2099-01-05"]);
 
@@ -162,46 +157,39 @@ describe("the reminder card while the schedule is out of date", () => {
 		await waitFor(() => expect(bell()).toBeChecked());
 		await act(() => syncReminders());
 
-		expect(alertDays().sort()).toEqual(["2099-01-06", "2099-01-07", "2099-01-07"]);
+		expect(alertDays()).toEqual([]);
+		expect(screen.getByText(/^No alerts are set\./)).toBeOnTheScreen();
 	});
 
 	it("says alerts move on a refresh while the schedule is fresh", async () => {
 		await follow(launches[0]);
 
-		await openLaunch(1, 0, [launches[0]]);
+		await openLaunch(uuid(1), 0, [launches[0]]);
 
 		expect(screen.getByText(promise)).toBeOnTheScreen();
 		expect(screen.queryByText(waiting)).not.toBeOnTheScreen();
 	});
 
-	it("says the same of a launch followed before it had a time", async () => {
-		await follow({ ...launches[0], t0: null });
+	it("says the same of a launch followed while it was on hold", async () => {
+		await follow({ ...launches[0], status: status.hold, liftoff_at: null });
 
-		await openLaunch(1, 3 * hour, [later]);
+		await openLaunch(uuid(1), 3 * hour, [later]);
 
-		expect(screen.getByText(waiting)).toHaveTextContent(offAndOn);
-		expect(screen.queryByText(/^Alerts will be set once a time is announced/)).not.toBeOnTheScreen();
+		expect(screen.getByText(waiting)).toBeOnTheScreen();
+		expect(notifications.system.held.size).toBe(0);
 	});
 
 	it("says the same of a launch that had moved off the schedule", async () => {
 		await follow(launches[0]);
 		// A schedule that reaches past its time without it, which turns its alerts off.
-		respondWith(0, [makeLaunch({ id: 3, sort_date: String(Date.parse("2099-02-01T00:00Z") / 1000) })]);
+		respondWith(0, [makeLaunch({ id: uuid(3), net: "2099-02-01T00:00:00Z" })]);
 		await launchesFeed.refresh();
 		await syncReminders();
 
-		await openLaunch(1, 3 * hour, [later]);
+		await openLaunch(uuid(1), 3 * hour, [later]);
 
-		expect(screen.getByText(waiting)).toHaveTextContent(offAndOn);
+		expect(screen.getByText(waiting)).toBeOnTheScreen();
 		expect(screen.queryByText(/They’re set again if it’s listed/)).not.toBeOnTheScreen();
-	});
-
-	it("doesn't suggest the bell once the time shown has passed", async () => {
-		await follow(launches[0]);
-
-		await openLaunch(1, 3 * hour, [{ ...launches[0], t0: "2020-01-05T12:00Z" }]);
-
-		expect(screen.getByText(waiting)).not.toHaveTextContent(offAndOn);
 	});
 });
 
@@ -217,11 +205,12 @@ it("says in one alert that alerts may be late and the schedule out of date", asy
 	await toggleReminder(launches[0]);
 	await syncReminders();
 
-	expect(notifications.system.held.size).toBe(3);
+	expect(getReminderState().followed).toHaveLength(1);
+	expect(notifications.system.held.size).toBe(0);
 	expect(alert).toHaveBeenCalledTimes(1);
 	expect(alert).toHaveBeenCalledWith(
 		"Alerts may arrive late",
-		expect.stringMatching(/may arrive after their time[^]*last known time/),
+		expect.stringMatching(/may arrive after their time[^]*no alerts are set yet/),
 		expect.any(Array),
 	);
 });

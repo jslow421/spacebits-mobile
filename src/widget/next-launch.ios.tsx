@@ -35,25 +35,38 @@ function NextLaunch(props: WidgetProps, environment: WidgetEnvironment) {
 				widgetURL(props.url),
 			]}
 		>
+			{/* Text styles, unlike sizes, follow the person's text size. Lines shrink a little before being cut. */}
 			<Text
 				modifiers={[
-					font({ size: isSmall ? 15 : 17, weight: "bold" }),
+					font({ textStyle: isSmall ? "subheadline" : "headline", weight: "bold" }),
 					foregroundStyle(textColor),
 					lineLimit(2),
+					minimumScaleFactor(0.8),
 				]}
 			>
 				{props.title}
 			</Text>
 			{!isSmall && props.subtitle !== "" && (
-				<Text modifiers={[font({ size: 13 }), foregroundStyle(muted), lineLimit(1)]}>{props.subtitle}</Text>
+				<Text modifiers={[font({ textStyle: "footnote" }), foregroundStyle(muted), lineLimit(1)]}>
+					{props.subtitle}
+				</Text>
 			)}
 			<Spacer minLength={4} />
 			{props.label !== "" && (
-				<Text modifiers={[font({ size: 12 }), foregroundStyle("#53eafd"), lineLimit(1)]}>{props.label}</Text>
+				<Text
+					modifiers={[
+						font({ textStyle: "caption" }),
+						foregroundStyle("#53eafd"),
+						lineLimit(1),
+						minimumScaleFactor(0.8),
+					]}
+				>
+					{props.label}
+				</Text>
 			)}
 			<Text
 				modifiers={[
-					font({ size: 15, weight: "semibold" }),
+					font({ textStyle: "subheadline", weight: "semibold" }),
 					foregroundStyle(textColor),
 					lineLimit(3),
 					minimumScaleFactor(0.8),
@@ -63,13 +76,26 @@ function NextLaunch(props: WidgetProps, environment: WidgetEnvironment) {
 			</Text>
 			{props.time !== "" && (
 				<Text
-					modifiers={[font({ size: 15 }), foregroundStyle(textColor), lineLimit(1), minimumScaleFactor(0.8)]}
+					modifiers={[
+						font({ textStyle: "subheadline" }),
+						foregroundStyle(textColor),
+						lineLimit(1),
+						minimumScaleFactor(0.8),
+					]}
 				>
 					{props.time}
 				</Text>
 			)}
-			<Text modifiers={[font({ size: 9 }), foregroundStyle(muted), lineLimit(1), minimumScaleFactor(0.8)]}>
-				Data by RocketLaunch.Live
+			{/* A widget written before an upgrade has no footer, and its data is from the old source. */}
+			<Text
+				modifiers={[
+					font({ textStyle: "caption2" }),
+					foregroundStyle(muted),
+					lineLimit(1),
+					minimumScaleFactor(0.7),
+				]}
+			>
+				{props.footer || "Data by RocketLaunch.Live"}
 			</Text>
 		</VStack>
 	);

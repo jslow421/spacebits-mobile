@@ -11,19 +11,24 @@ import { colors } from "@/theme";
 
 function status({ id, anchor, moved }: Followed, { alerts, permitted, channelOff }: ReminderState, now: number) {
 	if (moved) return "Moved or pulled from the schedule. Its alerts are off until it’s listed again.";
-	if (!anchor) return "No time announced, so no alerts are set.";
+	if (!anchor) return "No time is confirmed, so no alerts are set.";
 	if (!permitted || channelOff) return "Notifications are off, so no alerts will arrive.";
 	const held = alerts[id];
 	if (!held) return "Checking alerts…";
 	if (!held.some(({ fireAt }) => fireAt > now)) return "No alerts are left to arrive.";
-	const event = anchor.kind === "liftoff" ? "liftoff" : "the window opening";
-	return `Alerts stay set for ${event} at the time last listed: ${formatDayAndTime(anchor.time)}.`;
+	return `Alerts stay set for liftoff at the time last listed: ${formatDayAndTime(anchor.time)}.`;
+}
+
+interface Props {
+	/** What the schedule on screen holds. With none loaded, every follow is listed here. */
+	launches: Launch[] | undefined;
+	now: number;
 }
 
 /** Followed launches that the feed doesn't hold, which would otherwise have no bell to press. */
-export function UnlistedReminders({ launches, now }: { launches: Launch[]; now: number }) {
+export function UnlistedReminders({ launches, now }: Props) {
 	const reminders = useReminders();
-	const listed = new Set(launches.map(({ id }) => id));
+	const listed = new Set(launches?.map(({ id }) => id));
 	// One whose time has passed has flown, as far as anyone can tell. It stays followed in case it turns up again.
 	const unlisted = reminders.followed.filter(
 		({ id, anchor, moved }) => !listed.has(id) && (moved || !anchor || anchor.time > now),
@@ -33,7 +38,7 @@ export function UnlistedReminders({ launches, now }: { launches: Launch[]; now: 
 	return (
 		<View style={styles.card}>
 			<Text style={styles.heading} accessibilityRole="header">
-				Reminders not in the schedule
+				{launches ? "Reminders not in the schedule" : "Your reminders"}
 			</Text>
 			{unlisted.map((entry) => (
 				<View key={entry.id} style={styles.row}>

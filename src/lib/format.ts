@@ -1,6 +1,6 @@
 import type { Launch } from "@/api/models";
 
-import { parseTime, windowOpening } from "./launches";
+import { coarseDate, liftoffTime } from "./launches";
 
 // A formatter keeps the time zone it was created with, so local times get a new one on each call.
 const formatLocal = (timestamp: number, options: Intl.DateTimeFormatOptions) =>
@@ -24,38 +24,37 @@ export const formatDayAndTime = (timestamp: number) =>
 		minute: "2-digit",
 		timeZoneName: "short",
 	});
+export const formatStamp = (timestamp: number) =>
+	formatLocal(timestamp, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 export const formatDate = (timestamp: number) =>
 	formatLocal(timestamp, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 export const formatUtc = (timestamp: number) => `${utc.format(timestamp)} UTC`;
 export const formatWhole = (value: number) => wholeNumber.format(value);
 
-/** How long ago something was, roughly: in whole hours, or in days from two days on. For two hours or more. */
+/** How long ago something was, roughly: in whole hours, or in days from two days on. For an hour or more. */
 export function formatAge(age: number): string {
 	const hours = Math.floor(age / 3_600_000);
+	if (hours === 1) return "1 hour ago";
 	return hours < 48 ? `${hours} hours ago` : `${formatWhole(Math.floor(hours / 24))} days ago`;
 }
 
+/** The local day of a confirmed time, or else the coarse date. */
 export function launchDay(launch: Launch): string {
-	const timestamp = parseTime(launch.t0) ?? windowOpening(launch);
-	return timestamp === undefined
-		? launch.date_str || "Date TBD"
-		: formatLocal(timestamp, { weekday: "short", month: "short", day: "numeric" });
+	const liftoff = liftoffTime(launch);
+	return liftoff === undefined
+		? coarseDate(launch)
+		: formatLocal(liftoff, { weekday: "short", month: "short", day: "numeric" });
 }
 
 const formatClock = (timestamp: number) => formatLocal(timestamp, { hour: "numeric", minute: "2-digit" });
 
-/** The day and time in full, as far as they are known. */
-export function launchWhen(launch: Launch, now: number): string {
-	const opens = windowOpening(launch);
-	if (opens !== undefined) return `Window ${opens > now ? "opens" : "opened"} ${formatDayAndTime(opens)}`;
-	return `${launchDay(launch)} · ${launchTime(launch, now)}`;
+/** The local time of a confirmed liftoff. */
+export function launchTime(launch: Launch): string {
+	const liftoff = liftoffTime(launch);
+	return liftoff === undefined ? "Time TBD" : formatClock(liftoff);
 }
 
-/** The liftoff time, or else when the window opens, marked so that it isn't read as liftoff. */
-export function launchTime(launch: Launch, now: number): string {
-	const liftoff = parseTime(launch.t0);
-	if (liftoff !== undefined) return formatClock(liftoff);
-	const opens = windowOpening(launch);
-	if (opens === undefined) return "Time TBD";
-	return `${opens > now ? "Opens" : "Opened"} ${formatClock(opens)}`;
+/** The day and time in full, as far as they are known. */
+export function launchWhen(launch: Launch): string {
+	return `${launchDay(launch)} · ${launchTime(launch)}`;
 }

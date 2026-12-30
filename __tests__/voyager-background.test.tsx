@@ -14,7 +14,7 @@ import { usePingInFlight, usePingSync } from "@/voyager/runtime";
 import { restartPing, startPing } from "@/voyager/store";
 
 import { registered } from "./helpers/background-mock";
-import { jsonResponse, makeDeepSpace, makeLaunch } from "./helpers/fixtures";
+import { confirmed, jsonResponse, makeDeepSpace, makeLaunch, schedule } from "./helpers/fixtures";
 import * as notifications from "./helpers/notifications-mock";
 
 // As on a phone with a development build, where there can be a widget, unless a test says otherwise.
@@ -75,13 +75,12 @@ const pass = (time: number) =>
 beforeEach(async () => {
 	jest.spyOn(Date, "now").mockImplementation(() => clock);
 	jest.spyOn(console, "warn").mockImplementation(() => {});
-	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) =>
-		jsonResponse(
-			String(url).endsWith("/deep-space")
-				? makeDeepSpace()
-				: { launches: { result: [] }, people: [], data: { near_earth_objects: [] } },
-		),
-	);
+	const others = { people: [], data: { near_earth_objects: [] } };
+	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) => {
+		if (String(url).endsWith("/deep-space")) return jsonResponse(makeDeepSpace());
+		if (String(url).endsWith("/upcomingLaunches")) return jsonResponse({ launches: { result: [] } });
+		return jsonResponse({ ...schedule([]), ...others });
+	});
 	clock = morning - 30 * day;
 	await deepSpaceFeed.refresh();
 	clock = morning;
@@ -171,7 +170,7 @@ describe("the background task", () => {
 		expectUntouched();
 		await comeBack();
 		await waitFor(() => expect(interval()).toBe(60));
-		await act(async () => void (await followLaunch(makeLaunch({ t0: "2099-01-10T12:00Z" }), Date.now())));
+		await act(async () => void (await followLaunch(makeLaunch(confirmed("2099-01-10T12:00:00Z")), Date.now())));
 
 		await waitFor(() => expect(interval()).toBe(15));
 	});
