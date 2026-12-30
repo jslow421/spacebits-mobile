@@ -32,12 +32,15 @@ export function oldReminderStatus(
 	return `${when} ${count === 1 ? "1 alert is" : `${count} alerts are`} still set.`;
 }
 
-export function TurnOff({ entry }: { entry: Followed }) {
+export function TurnOff({ entry, onPress }: { entry: Followed; onPress?: () => void }) {
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel={`Turn off reminders for ${entry.title}`}
-			onPress={() => void turnOffReminder(entry.id)}
+			onPress={() => {
+				onPress?.();
+				void turnOffReminder(entry.id);
+			}}
 			hitSlop={12}
 		>
 			<Text style={styles.action}>Turn off</Text>

@@ -20,6 +20,8 @@ export interface FeedState<T> {
 	problem?: "offline" | "unavailable";
 	/** After a 503, when the feed may be asked again. Only for feeds that ask for details. */
 	retryAt?: number;
+	/** When the latest request failed. Only for feeds that ask for details. */
+	failedAt?: number;
 }
 
 export interface Feed<T> {
@@ -64,7 +66,9 @@ export function createFeed<T>(
 		} catch (error) {
 			if (__DEV__) console.warn(error);
 			const problem = detailFailures ? (answered ? "unavailable" : "offline") : undefined;
-			update({ data: state.data, loadedAt: state.loadedAt, isLoading: false, failed: true, problem, retryAt });
+			const failedAt = detailFailures ? Date.now() : undefined;
+			const { data, loadedAt } = state;
+			update({ data, loadedAt, isLoading: false, failed: true, problem, retryAt, failedAt });
 		} finally {
 			clearTimeout(timer);
 		}

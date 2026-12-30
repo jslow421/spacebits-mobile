@@ -39,7 +39,7 @@ describe("widgetProps", () => {
 	it("says why there's no time, and gives only as much of the date as is known", () => {
 		expect(widgetProps([held], updated, now)).toMatchObject({
 			label: "On hold",
-			date: "Tue, Jan 12",
+			date: "Tue, Jan 12 UTC",
 			time: "Time TBD",
 		});
 		expect(widgetProps([month], updated, now)).toMatchObject({
@@ -49,10 +49,10 @@ describe("widgetProps", () => {
 		});
 	});
 
-	it("owns up to a schedule over an hour old", () => {
+	it("owns up to a schedule over an hour old, without losing the status", () => {
 		const later = Date.parse(updated) + hour + 1;
 
-		expect(widgetProps([exact], updated, later).label).toBe("May be out of date");
+		expect(widgetProps([exact], updated, later).label).toBe("Go for launch · old data");
 		expect(widgetProps([held], updated, later).label).toBe("On hold · old data");
 	});
 
@@ -94,7 +94,7 @@ describe("widgetTimeline", () => {
 	it("goes out of date, then moves on as each time and date passes", () => {
 		expect(summary([held, exact, month])).toEqual([
 			["2027-01-08T18:00:00.000Z", "Crew-12", "Go for launch"],
-			["2027-01-08T18:50:00.001Z", "Crew-12", "May be out of date"],
+			["2027-01-08T18:50:00.001Z", "Crew-12", "Go for launch · old data"],
 			["2027-01-10T00:30:00.000Z", "Europa", "On hold · old data"],
 			// A hold lasts to the end of its date everywhere, whatever time it had.
 			["2027-01-13T12:00:00.000Z", "Transporter", "To be determined · old data"],

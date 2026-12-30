@@ -58,7 +58,8 @@ function NextLaunch(props: WidgetProps, environment: WidgetEnvironment) {
 						font({ textStyle: "caption" }),
 						foregroundStyle("#53eafd"),
 						lineLimit(1),
-						minimumScaleFactor(0.8),
+						// Room for "To be determined · old data" on the small size.
+						minimumScaleFactor(0.7),
 					]}
 				>
 					{props.label}

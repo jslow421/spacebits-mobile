@@ -153,6 +153,10 @@ function askAboutOldReminders(launch: Launch) {
 	);
 }
 
+/** Whether an old reminder has a time still to come, or none that holds, so that it could yet alert. */
+const mayStillAlert = ({ anchor, moved, paused }: Followed<number>) =>
+	!anchor || moved || paused || anchor.time > Date.now();
+
 /** Turns a launch's bell on or off. */
 export async function toggleReminder(launch: Launch) {
 	await onePress(launch.id, async () => {
@@ -161,7 +165,7 @@ export async function toggleReminder(launch: Launch) {
 		const { followed, legacy } = getReminderState();
 		if (!recovered && followed.some(({ id }) => id === launch.id)) {
 			await turnOffReminder(launch.id);
-		} else if (legacy.length) {
+		} else if (legacy.some(mayStillAlert)) {
 			askAboutOldReminders(launch);
 		} else {
 			await turnOn((seenAt, options) => followLaunch(launch, seenAt, options));
@@ -169,8 +173,11 @@ export async function toggleReminder(launch: Launch) {
 	});
 }
 
-/** Follows `launch` in place of an old reminder, once the person confirms that's what they mean. */
-export function replaceOldReminder(old: Followed<number>, launch: Launch) {
+/**
+ * Follows `launch` in place of an old reminder, once the person confirms that's what they mean. `onReplace` is
+ * called just before the old one goes.
+ */
+export function replaceOldReminder(old: Followed<number>, launch: Launch, onReplace?: () => void) {
 	// Said before the old alerts go, as nothing may take their place for now.
 	let untimed = "";
 	if (isScheduleOutdated(launchesFeed.getState().data?.updated_at, Date.now())) {
@@ -187,7 +194,10 @@ export function replaceOldReminder(old: Followed<number>, launch: Launch) {
 				text: "Replace",
 				onPress: () =>
 					void onePress(launch.id, () =>
-						turnOn((seenAt, options) => replaceReminder(old.id, launch, seenAt, options)),
+						turnOn((seenAt, options) => {
+							onReplace?.();
+							return replaceReminder(old.id, launch, seenAt, options);
+						}),
 					),
 			},
 		],

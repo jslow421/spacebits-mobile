@@ -1,6 +1,6 @@
 import type { Launch } from "@/api/models";
 
-import { coarseDate, liftoffTime } from "./launches";
+import { coarseDate, isDatedToDay, liftoffTime } from "./launches";
 
 // A formatter keeps the time zone it was created with, so local times get a new one on each call.
 const formatLocal = (timestamp: number, options: Intl.DateTimeFormatOptions) =>
@@ -38,12 +38,12 @@ export function formatAge(age: number): string {
 	return hours < 48 ? `${hours} hours ago` : `${formatWhole(Math.floor(hours / 24))} days ago`;
 }
 
-/** The local day of a confirmed time, or else the coarse date. */
+/** The local day of a confirmed time, or else the coarse date. A day in UTC says so, to set it apart. */
 export function launchDay(launch: Launch): string {
 	const liftoff = liftoffTime(launch);
-	return liftoff === undefined
-		? coarseDate(launch)
-		: formatLocal(liftoff, { weekday: "short", month: "short", day: "numeric" });
+	if (liftoff !== undefined) return formatLocal(liftoff, { weekday: "short", month: "short", day: "numeric" });
+	const date = coarseDate(launch);
+	return isDatedToDay(launch) ? `${date} UTC` : date;
 }
 
 const formatClock = (timestamp: number) => formatLocal(timestamp, { hour: "numeric", minute: "2-digit" });

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFeed } from "@/api/feed";
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
-import { BellButton } from "@/components/bell-button";
+import { BellButton, useBell } from "@/components/bell-button";
 import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
 import { OldReminders } from "@/components/old-reminders";
@@ -56,10 +56,15 @@ function NextLaunch({ launch, now, isOutdated }: { launch: Launch; now: number; 
 }
 
 function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
+	const { isShown: hasBell } = useBell(launch, now);
 	return (
 		<View style={styles.rowFrame}>
 			<Link href={{ pathname: "/launches/[id]", params: { id: launch.id } }} asChild>
-				<Pressable accessibilityRole="button" style={styles.row}>
+				{/* Flattened, as a link's child can't take a list of styles. */}
+				<Pressable
+					accessibilityRole="button"
+					style={StyleSheet.flatten([styles.row, !hasBell && styles.rowWithoutBell])}
+				>
 					<Image source={rocketImage(launch.vehicle)} style={styles.thumbnail} contentFit="cover" />
 					<View style={styles.rowText}>
 						<Text style={styles.rowTitle} numberOfLines={2}>
@@ -162,6 +167,7 @@ const styles = StyleSheet.create({
 	rowFrame: { flexDirection: "row", alignItems: "center" },
 	// The bell's own margin around its icon spaces it from the date.
 	row: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, padding: 12, paddingRight: 0 },
+	rowWithoutBell: { paddingRight: 12 },
 	rowBell: { marginRight: 2 },
 	thumbnail: { width: 52, height: 52, borderRadius: 10 },
 	rowText: { flex: 1, gap: 2 },
@@ -169,7 +175,7 @@ const styles = StyleSheet.create({
 	rowSubtitle: { color: colors.muted, fontSize: 14 },
 	rowDate: { alignItems: "flex-end", gap: 2, maxWidth: 104 },
 	rowTimeText: { textAlign: "right" },
-	rowDay: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
+	rowDay: { color: colors.secondary, fontSize: 14, fontWeight: "500", textAlign: "right" },
 	footnote: { color: colors.muted, fontSize: 13, lineHeight: 19 },
 	rowStatus: { color: colors.warning, fontSize: 14 },
 });

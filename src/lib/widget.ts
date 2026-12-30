@@ -19,7 +19,7 @@ import {
 export interface WidgetProps {
 	title: string;
 	subtitle: string;
-	/** The launch's status, or that the schedule may be out of date. */
+	/** The launch's status, marked once the schedule may be out of date. */
 	label: string;
 	date: string;
 	time: string;
@@ -66,12 +66,11 @@ export function widgetProps(
 	}
 
 	const liftoff = liftoffTime(launch);
-	let label = statusLabel(launch);
-	if (isOld) label = liftoff === undefined ? `${label} · old data` : "May be out of date";
+	const status = statusLabel(launch);
 	return {
 		title: launchTitle(launch),
 		subtitle: launchSubtitle(launch),
-		label,
+		label: isOld ? `${status} · old data` : status,
 		date: launchDay(launch),
 		time: liftoff === undefined ? "Time TBD" : formatClock(liftoff),
 		url: `spacebits://launches/${launch.id}`,

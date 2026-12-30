@@ -39,7 +39,8 @@ describe("format", () => {
 		const hold = makeLaunch({ ...confirmed("2027-02-01T00:00:00Z"), status: status.hold, liftoff_at: null });
 
 		expect(launchDay(month)).toBe("Feb 2027");
-		expect(launchDay(hold)).toBe("Mon, Feb 1");
+		// A day says that it's in UTC, as it may not be the day here.
+		expect(launchDay(hold)).toBe("Mon, Feb 1 UTC");
 		expect(launchTime(month)).toBe("Time TBD");
 		expect(launchTime(hold)).toBe("Time TBD");
 	});

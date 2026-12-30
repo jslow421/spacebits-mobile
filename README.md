@@ -79,8 +79,8 @@ Earlier builds followed launches by RocketLaunch.Live's numbers, which have no l
 
 - They're listed apart on the Launches tab, and can be turned off. Their alerts stay set, and the app keeps them up to date from the old `/upcomingLaunches`, which it only calls while any remain. The window alerts of the old schedule keep working.
 - The person can replace one with a launch on the new schedule, from the old reminder or from the launch. That turns off the old alerts and follows the new launch.
-- Turning on a bell while old reminders remain first asks whether it's for one of them, so that one launch doesn't alert twice.
-- If the old schedule answers with errors, or stays out of date, for a day after it was last read, their alerts are paused and the app says why. The reminders are kept, and resume if it answers again. Being offline pauses nothing.
+- Turning on a bell while an old reminder could still alert, because its time is ahead or none holds, first asks whether it's for that one, so that one launch doesn't alert twice.
+- If the old schedule keeps answering with errors, or stays out of date, for a full day, their alerts are paused and the app says why. The day is counted from the first such answer the app sees, and a good one starts it over, so a single failure never pauses anything. The reminders are kept, and resume if it answers again. Being offline pauses nothing.
 
 The new follows are saved under `spacebits.launch-reminders.v2`. The old ones stay under `spacebits.launch-reminders`, in the same form as before.
 
@@ -140,14 +140,14 @@ Without notification permission, and in a browser, a ping can still be sent but 
 
 ## Home screen widget
 
-On iOS and Android, a widget shows the next launch: the mission, the vehicle and provider where there's room, its status, and the day and time in the phone's time zone, never a countdown. A launch without a confirmed time shows only as much of the date as is known, until that day, month or quarter is over everywhere. Tapping it opens that launch.
+On iOS and Android, a widget shows the next launch: the mission, the vehicle and provider where there's room, its status, and the day and time in the phone's time zone, never a countdown. A launch without a confirmed time shows only as much of the date as is known, a day being marked as UTC, until that day, month or quarter is over everywhere. Tapping it opens that launch.
 
 What to expect:
 
 - **It needs a development build** (`npx expo run:ios` or `npx expo run:android`). Expo Go has no widgets, and neither does the web. Adding this feature added native code, so development builds made before it need rebuilding. Signing an iOS build for a phone takes an Apple team that can create the app group that the app and the widget share.
 - Until the app has loaded the schedule, the widget asks you to open it.
 - The app writes the widget each time it loads a current schedule. While the app is closed, the background task fetches the schedule for it if it was last written over an hour ago. There's no telling whether a widget has been placed, so on phones the task is now always registered. With no bells or pass alerts on and no Voyager ping on its way, the system is asked to run it at most hourly rather than every 15 minutes. That slower pace is only set while the app is in use, so if the last of them ends with the app closed, the task stays at 15 minutes until the app is next opened.
-- **On iOS the widget moves on by itself.** It's told in advance what to show as each listed time or date passes, and to say that it may be out of date an hour after the schedule was collected. With background refreshes often hours apart, it will say that often. A change to the schedule still has to be loaded by the app.
+- **On iOS the widget moves on by itself.** It's told in advance what to show as each listed time or date passes, and to mark the status "old data" an hour after the schedule was collected. With background refreshes often hours apart, it will show that often. A change to the schedule still has to be loaded by the app.
 - **On Android it shows what was last written**, with the time the schedule was collected, so a launch can stay on it after its time until the next refresh.
 - Background refresh is as best effort as it is for launch reminders, so either platform can be hours behind. On iOS there is none on the simulator, or after the app is swiped away.
 - The small size on iOS leaves out the vehicle and provider. Android doesn't say how big a widget is, so it has one layout: make it two cells wide for the small size. A long mission name is cut to one line there. Large text settings can cut off the bottom lines.

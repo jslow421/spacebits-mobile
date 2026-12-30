@@ -9,8 +9,8 @@ import {
 	follow,
 	legacyListing,
 	listing,
+	noteBadAnswer,
 	offsetOf,
-	pauseUnchecked,
 	planChanges,
 	pruneFollowed,
 	updateFollowed,
@@ -168,12 +168,18 @@ export function loadReminders(): Promise<void> {
  * record stays, and loading finishes the job.
  */
 async function write() {
-	await AsyncStorage.setItem(storageKeys.current, JSON.stringify(state.followed));
-	await AsyncStorage.setItem(storageKeys.legacy, JSON.stringify(state.legacy));
-	if (state.followed.some(({ replaces }) => replaces !== undefined)) {
-		update({ followed: state.followed.map((entry) => ({ ...entry, replaces: undefined })) });
-		await AsyncStorage.setItem(storageKeys.current, JSON.stringify(state.followed));
-	}
+	// Taken together. A bell pressed between the writes has its own write queued, and mixing the two could leave a
+	// reminder in neither list.
+	const { followed, legacy } = state;
+	await AsyncStorage.setItem(storageKeys.current, JSON.stringify(followed));
+	await AsyncStorage.setItem(storageKeys.legacy, JSON.stringify(legacy));
+	const replaced = new Set(followed.flatMap(({ replaces }) => (replaces === undefined ? [] : [replaces])));
+	if (!replaced.size) return;
+	// Only the records of what has now been removed are done with.
+	const settle = (entries: Followed<string>[]) =>
+		entries.map((entry) => (replaced.has(entry.replaces!) ? { ...entry, replaces: undefined } : entry));
+	update({ followed: settle(state.followed) });
+	await AsyncStorage.setItem(storageKeys.current, JSON.stringify(settle(followed)));
 }
 
 /** One write at a time, so that two can't interleave. */
@@ -239,16 +245,20 @@ function followSchedule(now: number) {
 }
 
 function followLegacySchedule(now: number) {
-	const { data, loadedAt, failed, problem } = legacyLaunchesFeed.getState();
+	const { data, loadedAt, failed, problem, failedAt } = legacyLaunchesFeed.getState();
 	const isNew = data !== undefined && justArrived(loadedAt, failed, now);
 	if (isNew && !isLegacyOutdated(data.collected_at, now)) {
-		const resumed = state.legacy.map((entry) => ({ ...entry, paused: undefined }));
+		const resumed = state.legacy.map((entry) => ({ ...entry, paused: undefined, failingSince: undefined }));
 		const legacy = updateFollowed(resumed, legacyListing(data.launches.result, loadedAt), loadedAt);
-		update({ legacy: pruneFollowed(legacy, now).map((entry) => ({ ...entry, checkedAt: loadedAt })) });
-	} else if (isNew || problem === "unavailable") {
-		// Being offline says nothing about the old schedule. An answer that is no use does.
-		update({ legacy: pauseUnchecked(state.legacy, now) });
+		update({ legacy: pruneFollowed(legacy, now) });
+		return;
 	}
+	// Being offline says nothing about the old schedule. An answer that is no use does, but only while it's news:
+	// a failure remembered from before the app was put away waits for the schedule to be asked again.
+	let seenAt: number | undefined;
+	if (isNew) seenAt = loadedAt;
+	else if (problem === "unavailable" && justArrived(failedAt, false, now)) seenAt = failedAt;
+	if (seenAt !== undefined) update({ legacy: noteBadAnswer(state.legacy, seenAt) });
 }
 
 async function reconcile() {

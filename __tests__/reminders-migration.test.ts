@@ -59,15 +59,15 @@ function serve() {
 }
 
 /** Leaves the phone as the old version did: an entry per followed launch, and its three alerts. */
-async function installOld(...entries: { id: number; title: string; time: number }[]) {
+async function installOld(...entries: { id: number; title: string; time: number; seenAt?: number }[]) {
 	await AsyncStorage.setItem(
 		oldKey,
 		JSON.stringify(
-			entries.map(({ id, title, time }) => ({
+			entries.map(({ id, title, time, seenAt = clock }) => ({
 				id,
 				title,
 				anchor: { time, kind: "liftoff" },
-				seenAt: clock,
+				seenAt,
 			})),
 		),
 	);
@@ -207,10 +207,13 @@ describe("upgrading with alerts pending", () => {
 		expect(getReminderState().legacy[0].paused).toBeUndefined();
 	});
 
-	it("pauses alerts once the old schedule has been unreadable for a day, keeping the follow", async () => {
+	it("pauses alerts once the old schedule has been failing for a day, keeping the follow", async () => {
 		await runApp();
 		legacyAnswer = 404;
-		clock += day + hour;
+		clock += hour;
+		await runApp();
+		expect(heldIds()).toEqual(alertIds(41));
+		clock += day;
 
 		await runApp();
 
@@ -227,6 +230,7 @@ describe("upgrading with alerts pending", () => {
 
 		expect(heldIds()).toEqual(alertIds(41));
 		expect(getReminderState().legacy[0].paused).toBeUndefined();
+		expect((await stored(oldKey))[0].failingSince).toBeUndefined();
 	});
 
 	it("fails the background task for a missed old schedule only while its alerts are on", async () => {
@@ -289,6 +293,58 @@ describe("upgrading with alerts pending", () => {
 		await refreshInBackground();
 		expect(fetch).not.toHaveBeenCalled();
 		expect(heldIds()).toEqual([]);
+	});
+});
+
+describe("upgrading long after the old version last read the schedule", () => {
+	beforeEach(() => installOld({ id: 41, title: "Crew-12", time: Date.parse(t0), seenAt: clock - 2 * day }));
+
+	it.each([
+		["answering with an error", 500],
+		["answering with something else", 404],
+	])("pauses nothing on a first failure, with the old schedule %s", async (_, failure) => {
+		legacyAnswer = failure;
+
+		await runApp();
+
+		expect(heldIds()).toEqual(alertIds(41));
+		expect(notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+		expect((await stored(oldKey))[0]).toMatchObject({ id: 41, failingSince: clock });
+		expect((await stored(oldKey))[0].paused).toBeUndefined();
+	});
+
+	it("starts the day over after a good answer", async () => {
+		legacyAnswer = 500;
+		await runApp();
+		legacyAnswer = [crew];
+		clock += 23 * hour;
+		await runApp();
+		expect((await stored(oldKey))[0].failingSince).toBeUndefined();
+
+		legacyAnswer = 500;
+		clock += 2 * hour;
+		await runApp();
+
+		expect(heldIds()).toEqual(alertIds(41));
+		expect(getReminderState().legacy[0]).toMatchObject({ failingSince: clock });
+	});
+
+	it("doesn't pause on a failure remembered by an app that was put away, before it has asked again", async () => {
+		legacyAnswer = 500;
+		await runApp();
+		clock += 2 * day;
+
+		// What resuming does first: a sync with the old answer still in memory.
+		await syncReminders();
+
+		expect(heldIds()).toEqual(alertIds(41));
+		expect(getReminderState().legacy[0].paused).toBeUndefined();
+
+		legacyAnswer = [crew];
+		await legacyLaunchesFeed.refresh();
+		await syncReminders();
+		expect(getReminderState().legacy[0].failingSince).toBeUndefined();
+		expect(heldIds()).toEqual(alertIds(41));
 	});
 });
 
@@ -355,6 +411,33 @@ describe("replacing an old reminder", () => {
 		await replaceReminder(41, newCrew, clock, { isOutdated: true });
 		await syncReminders();
 
+		expect(heldIds()).toEqual(alertIds(uuid(1)));
+	});
+
+	it("never saves it in neither list when replaced while another write is under way", async () => {
+		const write = jest.mocked(AsyncStorage.setItem).getMockImplementation()!;
+		const kept: boolean[] = [];
+		let replacing: Promise<boolean> | undefined;
+		jest.mocked(AsyncStorage.setItem).mockImplementation(async (key, value) => {
+			await write(key, value);
+			// The person confirms a Replace between the two writes of an earlier save.
+			if (key === newKey && !replacing) {
+				replacing = replaceReminder(41, newCrew, clock);
+				await settle();
+			}
+			const [old, current] = await Promise.all([stored(oldKey), stored(newKey)]);
+			kept.push(old.length + current.length > 0);
+		});
+
+		await syncReminders();
+		await replacing;
+		await syncReminders();
+		jest.mocked(AsyncStorage.setItem).mockImplementation(write);
+
+		expect(kept.length).toBeGreaterThan(3);
+		expect(kept).not.toContain(false);
+		expect(await stored(oldKey)).toEqual([]);
+		expect(await stored(newKey)).toMatchObject([{ id: uuid(1) }]);
 		expect(heldIds()).toEqual(alertIds(uuid(1)));
 	});
 

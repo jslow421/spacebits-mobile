@@ -140,6 +140,12 @@ export function coarseDate(launch: Launch): string {
 	return id === year ? String(inYear) : "Date TBD";
 }
 
+/** Whether the coarse date names a day. */
+export function isDatedToDay(launch: Launch): boolean {
+	const id = launch.net_precision?.id;
+	return id !== undefined && id >= 0 && id <= precision.day && parseTime(launch.net) !== undefined;
+}
+
 /** When the coarse date is over everywhere, or undefined if that can't be told. */
 export function periodEnd(launch: Launch): number | undefined {
 	const id = launch.net_precision?.id;

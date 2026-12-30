@@ -486,7 +486,7 @@ describe("launches before morning", () => {
 
 		await shows(/^No launch has a confirmed time before Sat, Dec 19, 6:00 AM CST/);
 		expect(tonight().getByText("Neutron")).toBeOnTheScreen();
-		expect(tonight().getByText("Sat, Dec 19 · Time TBD")).toBeOnTheScreen();
+		expect(tonight().getByText("Sat, Dec 19 UTC · Time TBD")).toBeOnTheScreen();
 		expect(tonight().getByText("On hold")).toBeOnTheScreen();
 	});
 

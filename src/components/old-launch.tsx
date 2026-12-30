@@ -1,4 +1,5 @@
-import { Link } from "expo-router";
+import { Link, Redirect } from "expo-router";
+import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useFeed } from "@/api/feed";
@@ -18,8 +19,16 @@ import { ResultsLink } from "./results-link";
 import { ScheduleWarning } from "./schedule-warning";
 import { SpaceDevsLink } from "./space-devs-link";
 
+interface OldReminderProps {
+	entry: Followed<number>;
+	now: number;
+	/** Called as the reminder is about to be moved to a launch, or turned off. */
+	onReplace: (launchId: string) => void;
+	onTurnOff: () => void;
+}
+
 /** A saved reminder from the old schedule, and the launches on the new one that it can be moved to. */
-function OldReminder({ entry, now }: { entry: Followed<number>; now: number }) {
+function OldReminder({ entry, now, onReplace, onTurnOff }: OldReminderProps) {
 	const reminders = useReminders();
 	const state = useFeed(launchesFeed);
 	useFeed(legacyLaunchesFeed);
@@ -42,7 +51,7 @@ function OldReminder({ entry, now }: { entry: Followed<number>; now: number }) {
 								<Text style={styles.action}>Open Settings</Text>
 							</Pressable>
 						)}
-						<TurnOff entry={entry} />
+						<TurnOff entry={entry} onPress={onTurnOff} />
 					</View>
 				</>
 			}
@@ -64,7 +73,7 @@ function OldReminder({ entry, now }: { entry: Followed<number>; now: number }) {
 								<Pressable
 									accessibilityRole="button"
 									accessibilityLabel={`Replace with ${launchTitle(launch)}`}
-									onPress={() => replaceOldReminder(entry, launch)}
+									onPress={() => replaceOldReminder(entry, launch, () => onReplace(launch.id))}
 									hitSlop={8}
 								>
 									<Text style={styles.action}>Replace with this</Text>
@@ -80,28 +89,14 @@ function OldReminder({ entry, now }: { entry: Followed<number>; now: number }) {
 	);
 }
 
-/**
- * What a numeric link opens: the saved reminder if there is one, and otherwise word that the link is from the
- * old schedule and no longer leads anywhere.
- */
-export function OldLaunch({ id, now }: { id: string; now: number }) {
-	const { legacy, isLoaded, isUnreadable } = useReminders();
-	const entry = legacy.find((candidate) => String(candidate.id) === id);
-	if (entry) return <OldReminder entry={entry} now={now} />;
-
-	if (remindersSupported() && !isLoaded && !isUnreadable) {
-		return (
-			<ActivityIndicator accessibilityLabel="Loading the launch" color={colors.accent} style={styles.loading} />
-		);
-	}
+/** What's left of a numeric link's screen when there's no saved reminder to show. */
+function NoReminder({ title, children }: { title: string; children: ReactNode }) {
 	return (
 		<RefreshScreen onRefresh={() => launchesFeed.refresh()}>
 			<Text style={styles.title} accessibilityRole="header">
-				This link has expired
+				{title}
 			</Text>
-			<Text style={styles.text}>
-				It doesn’t lead to a launch on the current schedule. Look for it in the list of launches or the results.
-			</Text>
+			<Text style={styles.text}>{children}</Text>
 			<Link href="/launches" asChild>
 				<Pressable accessibilityRole="button" hitSlop={8}>
 					<Text style={styles.action}>Upcoming launches</Text>
@@ -109,6 +104,41 @@ export function OldLaunch({ id, now }: { id: string; now: number }) {
 			</Link>
 			<ResultsLink />
 		</RefreshScreen>
+	);
+}
+
+/**
+ * What a numeric link opens: the saved reminder if there is one, and otherwise word that the link is from the
+ * old schedule and no longer leads anywhere. A reminder moved or turned off from here says so instead.
+ */
+export function OldLaunch({ id, now }: { id: string; now: number }) {
+	const { legacy, isLoaded, isUnreadable } = useReminders();
+	const [done, setDone] = useState<{ replacedBy?: string; turnedOff?: string }>({});
+	const entry = legacy.find((candidate) => String(candidate.id) === id);
+	if (entry) {
+		return (
+			<OldReminder
+				entry={entry}
+				now={now}
+				onReplace={(launchId) => setDone({ replacedBy: launchId })}
+				onTurnOff={() => setDone({ turnedOff: entry.title })}
+			/>
+		);
+	}
+	if (done.replacedBy) return <Redirect href={{ pathname: "/launches/[id]", params: { id: done.replacedBy } }} />;
+	if (done.turnedOff) {
+		return <NoReminder title="Reminder turned off">Alerts for “{done.turnedOff}” are off.</NoReminder>;
+	}
+
+	if (remindersSupported() && !isLoaded && !isUnreadable) {
+		return (
+			<ActivityIndicator accessibilityLabel="Loading the launch" color={colors.accent} style={styles.loading} />
+		);
+	}
+	return (
+		<NoReminder title="This link has expired">
+			It doesn’t lead to a launch on the current schedule. Look for it in the list of launches or the results.
+		</NoReminder>
 	);
 }
 

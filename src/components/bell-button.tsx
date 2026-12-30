@@ -14,13 +14,19 @@ interface Props {
 	style?: StyleProp<ViewStyle>;
 }
 
+/** Whether a launch's bell is on, and whether it has one to show at all. */
+export function useBell(launch: Launch, now: number) {
+	const isOn = useReminders().followed.some(({ id }) => id === launch.id);
+	// There's nothing to be reminded of once the time, or the whole of the date, has passed.
+	return { isOn, isShown: remindersSupported() && (isOn || !isOver(launch, now)) };
+}
+
 /**
  * Keep this beside a pressable row, not inside it: a screen reader can't reach a control nested in another.
  */
 export function BellButton({ launch, now, style }: Props) {
-	const isOn = useReminders().followed.some(({ id }) => id === launch.id);
-	// There's nothing to be reminded of once the time, or the whole of the date, has passed.
-	if (!remindersSupported() || (!isOn && isOver(launch, now))) return null;
+	const { isOn, isShown } = useBell(launch, now);
+	if (!isShown) return null;
 
 	return (
 		<Pressable

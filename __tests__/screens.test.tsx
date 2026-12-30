@@ -68,7 +68,7 @@ describe("a launch without a confirmed time", () => {
 
 		await renderRouter("./src/app", { initialUrl: "/launches" });
 
-		expect(await screen.findByText("Mon, Jan 5 · Time TBD")).toBeOnTheScreen();
+		expect(await screen.findByText("Mon, Jan 5 UTC · Time TBD")).toBeOnTheScreen();
 		expect(screen.getByText("On hold")).toBeOnTheScreen();
 		expect(screen.queryByRole("timer")).not.toBeOnTheScreen();
 	});

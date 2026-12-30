@@ -373,7 +373,21 @@ describe("reminders from the old schedule", () => {
 
 		await waitFor(() => expect(heldIds()).toEqual(alertIds(uuid(2))));
 		expect(getReminderState().legacy).toEqual([]);
-		expect(await screen.findByText("This link has expired")).toBeOnTheScreen();
+		expect(router.getPathname()).toBe(`/launches/${uuid(2)}`);
+		expect(bell("Transporter-20")).toBeChecked();
+		expect(screen.queryByText("This link has expired")).not.toBeOnTheScreen();
+	});
+
+	it("says that it was turned off from its own screen", async () => {
+		const router = await renderRouter("./src/app", { initialUrl: "/launches/41" });
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Turn off reminders for Old Crew" }));
+
+		expect(await screen.findByText("Reminder turned off")).toBeOnTheScreen();
+		expect(screen.getByText("Alerts for “Old Crew” are off.")).toBeOnTheScreen();
+		expect(screen.queryByText("This link has expired")).not.toBeOnTheScreen();
+		expect(router.getPathname()).toBe("/launches/41");
+		await waitFor(() => expect(system.held.size).toBe(0));
 	});
 
 	it("can be replaced from a launch's screen", async () => {
@@ -414,5 +428,31 @@ describe("reminders from the old schedule", () => {
 			),
 		);
 		expect(bell("Crew-12")).not.toBeChecked();
+	});
+
+	it("doesn't make a bell press ask once their times have passed", async () => {
+		await AsyncStorage.setItem(
+			"spacebits.launch-reminders",
+			JSON.stringify([
+				{
+					id: 41,
+					title: "Old Crew",
+					anchor: { time: clock - 60_000, kind: "liftoff" },
+					seenAt: clock,
+				},
+			]),
+		);
+		legacy = [];
+		await renderRouter("./src/app", { initialUrl: "/launches" });
+		await screen.findByText("Reminders from the old schedule");
+
+		await fireEvent.press(bell("Crew-12"));
+
+		await waitFor(() => expect(bell("Crew-12")).toBeChecked());
+		expect(Alert.alert).not.toHaveBeenCalledWith(
+			"Is this one of your old reminders?",
+			expect.any(String),
+			expect.any(Array),
+		);
 	});
 });

@@ -37,8 +37,8 @@ export interface Followed<Id extends ReminderId = ReminderId> {
 	moved?: boolean;
 	/** The old schedule can no longer be checked, so no alerts are set from it. */
 	paused?: boolean;
-	/** When the old schedule was last read successfully. */
-	checkedAt?: number;
+	/** When the old schedule first gave an answer that was no use, with no good one since. */
+	failingSince?: number;
 	/** The old reminder that this one takes the place of, until that has been removed. */
 	replaces?: number;
 }
@@ -132,11 +132,16 @@ export function updateFollowed<Id extends ReminderId>(
 	});
 }
 
-/** Stops trusting the old schedule's times once it has gone unread for too long. The follows are kept. */
-export function pauseUnchecked(followed: Followed<number>[], now: number): Followed<number>[] {
-	return followed.map((entry) =>
-		now - (entry.checkedAt ?? entry.seenAt) > pauseAfter ? { ...entry, paused: true } : entry,
-	);
+/**
+ * Records an answer from the old schedule that was no use. Once they have been seen for a day, with no good one
+ * between, its times are no longer trusted. One alone never is enough, however long ago the schedule was last
+ * read. The follows are kept.
+ */
+export function noteBadAnswer(followed: Followed<number>[], seenAt: number): Followed<number>[] {
+	return followed.map((entry) => {
+		const failingSince = entry.failingSince ?? seenAt;
+		return { ...entry, failingSince, paused: seenAt - failingSince >= pauseAfter || entry.paused };
+	});
 }
 
 /**

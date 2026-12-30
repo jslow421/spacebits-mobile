@@ -4,7 +4,7 @@ import {
 	launchAnchor,
 	legacyListing,
 	listing,
-	pauseUnchecked,
+	noteBadAnswer,
 	planChanges,
 	pruneFollowed,
 	updateFollowed,
@@ -263,12 +263,21 @@ describe("old reminders", () => {
 		});
 	});
 
-	it("are paused once unchecked for a day", () => {
-		const checked = { ...old, seenAt: now - 10 * day, checkedAt: now };
+	it("are never paused by one bad answer, however long ago the schedule listed them", () => {
+		const stale = { ...old, seenAt: now - 10 * day };
 
-		expect(pauseUnchecked([checked], now + day)).toEqual([checked]);
-		expect(pauseUnchecked([checked], now + day + 1)).toEqual([{ ...checked, paused: true }]);
-		// One saved by an earlier version has only when it was last listed.
-		expect(pauseUnchecked([old], now + day + 1)[0].paused).toBe(true);
+		expect(noteBadAnswer([stale], now)[0].paused).toBeUndefined();
+		expect(noteBadAnswer([stale], now)[0].failingSince).toBe(now);
+	});
+
+	it("are paused once bad answers have been seen for a day", () => {
+		const failing = noteBadAnswer([old], now);
+		// The same answer looked at again, or another within the day, pauses nothing.
+		expect(noteBadAnswer(failing, now)).toEqual(failing);
+		expect(noteBadAnswer(failing, now + day - 1)[0].paused).toBeUndefined();
+
+		const paused = noteBadAnswer(failing, now + day);
+		expect(paused[0]).toMatchObject({ paused: true, failingSince: now });
+		expect(noteBadAnswer(paused, now + day + 1)[0].paused).toBe(true);
 	});
 });
