@@ -1,37 +1,61 @@
 // The parts of the SpaceBits-services responses that the app reads.
 
-export interface Place {
-	name: string | null;
-	country: string | null;
-	state_name?: string | null;
+/** A Launch Library status or time precision. Go by the ID, as the labels can be empty. */
+export interface LaunchCode {
+	id: number;
+	name?: string | null;
+	abbrev?: string | null;
 }
 
+/** A launch from `/upcoming-launches`. Anything but the ID, name and `net` can be null. */
 export interface Launch {
-	id: number;
-	name: string | null;
-	provider: { name: string | null } | null;
-	vehicle: { name: string | null } | null;
-	pad: { name: string | null; location: Place | null } | null;
-	missions: { id: number; name: string | null; description: string | null }[] | null;
-	launch_description: string | null;
+	/** A Launch Library UUID, shared with `/launch-results`. */
+	id: string;
+	name: string;
+	mission: string | null;
+	provider: string | null;
+	vehicle: string | null;
+	pad: string | null;
+	location: string | null;
+	orbit: string | null;
 	mission_description: string | null;
-	/** Exact liftoff time. Null until the provider commits to one. */
-	t0: string | null;
-	win_open: string | null;
-	win_close: string | null;
-	/** Unix time in seconds that orders the schedule, set even when the exact time isn't known. */
-	sort_date: string | null;
-	/** Date for display, which can be vague, such as "Jan" or "Q1 2027". */
-	date_str: string | null;
-	weather_condition: string | null;
-	weather_temp: number | null;
-	weather_wind_mph: number | null;
+	status: LaunchCode | null;
+	net_precision: LaunchCode | null;
+	/** "No earlier than". For ordering and coarse dates only, as much of it can be a placeholder. */
+	net: string;
+	/** The confirmed liftoff time, and the only thing to count down or set alerts by. */
+	liftoff_at: string | null;
+	window_start: string | null;
+	window_end: string | null;
+	/** Launch probability as a percentage. */
+	probability: number | null;
+	weather_concerns: string | null;
 }
 
 export interface LaunchesResponse {
-	/** When the backend last fetched the schedule, as an RFC 3339 time in UTC. */
+	/** When the backend last collected the schedule. */
+	updated_at: string;
+	launches: Launch[];
+}
+
+/**
+ * The parts of a launch from the old `/upcomingLaunches` that reminders saved by earlier versions go by. Its
+ * numeric IDs have nothing to do with the ones above.
+ */
+export interface LegacyLaunch {
+	id: number;
+	name: string | null;
+	provider: { name: string | null } | null;
+	t0: string | null;
+	win_open: string | null;
+	/** Unix time in seconds that orders the schedule. */
+	sort_date: string | null;
+}
+
+export interface LegacyLaunchesResponse {
+	/** When the backend last fetched the old schedule. */
 	collected_at?: string;
-	launches: { result: Launch[] };
+	launches: { result: LegacyLaunch[] };
 }
 
 export interface NearEarthObject {

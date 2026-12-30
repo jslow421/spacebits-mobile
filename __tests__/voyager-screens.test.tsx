@@ -13,7 +13,7 @@ import { restartIss } from "@/iss/store";
 import { restartReminders } from "@/reminders/store";
 import { getPingState, restartPing } from "@/voyager/store";
 
-import { jsonResponse, makeDeepSpace } from "./helpers/fixtures";
+import { jsonResponse, makeDeepSpace, schedule } from "./helpers/fixtures";
 import * as notifications from "./helpers/notifications-mock";
 
 const { system } = notifications;
@@ -28,7 +28,7 @@ let deepSpace: unknown;
 const respond = () => {
 	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) => {
 		if (!String(url).endsWith("/deep-space")) {
-			return jsonResponse({ launches: { result: [] }, people: [], data: { near_earth_objects: [] } });
+			return jsonResponse({ ...schedule([]), people: [], data: { near_earth_objects: [] } });
 		}
 		return deepSpace instanceof Error ? Promise.reject(deepSpace) : jsonResponse(deepSpace);
 	});

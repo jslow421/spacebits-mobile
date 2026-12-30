@@ -10,7 +10,7 @@ import { searchPasses, type VisiblePass } from "@/lib/iss/passes";
 import { declinationAt, lookAt } from "@/lib/iss/pointing";
 import { restartReminders } from "@/reminders/store";
 
-import { jsonResponse } from "./helpers/fixtures";
+import { jsonResponse, schedule } from "./helpers/fixtures";
 import { chicago, end, feed, start } from "./helpers/iss";
 import * as notifications from "./helpers/notifications-mock";
 import * as sensors from "./helpers/sensors-mock";
@@ -90,7 +90,7 @@ beforeEach(async () => {
 		return { remove: () => appState.delete(listener) } as never;
 	});
 	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) =>
-		jsonResponse(String(url).endsWith("/iss") ? feed : { launches: { result: [] }, people: [] }),
+		jsonResponse(String(url).endsWith("/iss") ? feed : { ...schedule([]), people: [] }),
 	);
 	await issFeed.refresh();
 	restartIss();

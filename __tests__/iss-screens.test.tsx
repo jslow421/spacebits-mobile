@@ -8,7 +8,7 @@ import { issFeed } from "@/api/feeds";
 import { getIssState, restartIss } from "@/iss/store";
 import { restartReminders } from "@/reminders/store";
 
-import { jsonResponse } from "./helpers/fixtures";
+import { jsonResponse, schedule } from "./helpers/fixtures";
 import { chicago, end, feed, reference, start } from "./helpers/iss";
 import * as notifications from "./helpers/notifications-mock";
 
@@ -39,7 +39,7 @@ beforeEach(async () => {
 	jest.spyOn(console, "log").mockImplementation(() => {});
 	jest.spyOn(Alert, "alert").mockImplementation(() => {});
 	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) =>
-		jsonResponse(String(url).endsWith("/iss") ? feed : { launches: { result: [] }, people: [] }),
+		jsonResponse(String(url).endsWith("/iss") ? feed : { ...schedule([]), people: [] }),
 	);
 	await issFeed.refresh();
 	restartIss();

@@ -7,7 +7,7 @@ import { backgroundTaskName } from "@/reminders/background";
 import { getReminderState } from "@/reminders/store";
 
 import { registered } from "./helpers/background-mock";
-import { jsonResponse } from "./helpers/fixtures";
+import { jsonResponse, schedule, uuid } from "./helpers/fixtures";
 
 jest.mock("expo", () => ({
 	...jest.requireActual("expo"),
@@ -20,14 +20,14 @@ jest.mock("@/widget/next-launch", () => ({ __esModule: true, default: mockWidget
 
 it("doesn't slow the task down while the saved bells are still being read", async () => {
 	registered.set(backgroundTaskName, { minimumInterval: 15 });
-	const saved = JSON.stringify([{ id: 1, title: "Crew-12", seenAt: Date.now() }]);
+	const saved = JSON.stringify([{ id: uuid(1), title: "Crew-12", seenAt: Date.now() }]);
 	let release = () => {};
 	const held = new Promise<string>((resolve) => (release = () => resolve(saved)));
 	const read = jest.mocked(AsyncStorage.getItem).getMockImplementation()!;
 	jest.mocked(AsyncStorage.getItem).mockImplementation((key) =>
-		key === "spacebits.launch-reminders" ? held : read(key),
+		key === "spacebits.launch-reminders.v2" ? held : read(key),
 	);
-	globalThis.fetch = jest.fn(async () => jsonResponse({ launches: { result: [] }, people: [] }));
+	globalThis.fetch = jest.fn(async () => jsonResponse({ ...schedule([]), people: [] }));
 	jest.spyOn(console, "warn").mockImplementation(() => {});
 
 	const app = await renderRouter("./src/app", { initialUrl: "/launches" });

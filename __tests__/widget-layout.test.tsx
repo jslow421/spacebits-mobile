@@ -76,10 +76,11 @@ const liftoff: WidgetProps = {
 	label: "",
 	date: "Sat, Jan 9",
 	time: "6:30 PM CST",
-	url: "spacebits://launches/1",
+	url: "spacebits://launches/00000000-0000-4000-8000-000000000001",
+	footer: "Data by The Space Devs",
 };
-const opening: WidgetProps = { ...liftoff, label: "Window opens" };
-const credit = "Data by RocketLaunch.Live";
+const opening: WidgetProps = { ...liftoff, label: "Go for launch" };
+const credit = "Data by The Space Devs";
 const shown = (...lines: string[]) => [...lines, credit];
 
 describe("the iOS layout", () => {
@@ -99,8 +100,31 @@ describe("the iOS layout", () => {
 
 		expect(widget.render(liftoff, small).texts).toEqual(shown("Crew-12", "Sat, Jan 9", "6:30 PM CST"));
 		expect(widget.render(opening, medium).texts).toEqual(
-			shown("Crew-12", "Falcon 9 · SpaceX", "Window opens", "Sat, Jan 9", "6:30 PM CST"),
+			shown("Crew-12", "Falcon 9 · SpaceX", "Go for launch", "Sat, Jan 9", "6:30 PM CST"),
 		);
+	});
+
+	it("credits the old source for a widget written before the upgrade", () => {
+		const { footer: _, ...old } = liftoff;
+
+		expect(
+			loadIos()
+				.render(old as WidgetProps, medium)
+				.texts.at(-1),
+		).toBe("Data by RocketLaunch.Live");
+		expect(
+			loadAndroid()
+				.render(old as WidgetProps)
+				.texts.at(-1),
+		).toBe("Data by RocketLaunch.Live");
+	});
+
+	it("scales its text with the person's text size", () => {
+		const { modifiers } = loadIos().render(opening, medium);
+		const fonts = modifiers.filter((modifier) => modifier.$type === "font");
+
+		expect(fonts).toHaveLength(6);
+		for (const font of fonts) expect(font).toHaveProperty("textStyle");
 	});
 
 	it("opens the launch on a tap, and sets a container background", () => {
@@ -131,7 +155,7 @@ describe("the Android layout", () => {
 	it("shows the whole launch and opens it on a tap", () => {
 		const { texts, modifiers } = loadAndroid().render(opening);
 
-		expect(texts).toEqual(shown("Crew-12", "Falcon 9 · SpaceX", "Window opens", "Sat, Jan 9", "6:30 PM CST"));
+		expect(texts).toEqual(shown("Crew-12", "Falcon 9 · SpaceX", "Go for launch", "Sat, Jan 9", "6:30 PM CST"));
 		expect(modifiers).toContainEqual({ $type: "openURL", url: liftoff.url });
 	});
 

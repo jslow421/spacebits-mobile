@@ -2,7 +2,8 @@ import * as Notifications from "expo-notifications";
 import { AndroidImportance, IosAuthorizationStatus } from "expo-notifications";
 import { Platform } from "react-native";
 
-import type { Alert, Anchor, PendingAlert } from "@/lib/reminders";
+import { isLaunchId } from "@/lib/launches";
+import type { Alert, Anchor, PendingAlert, ReminderId } from "@/lib/reminders";
 import { colors } from "@/theme";
 
 /** Android lets a person turn each kind of notification on and off, so each has its own channel. */
@@ -70,7 +71,12 @@ export async function requestExactTiming(): Promise<void> {
 	await Notifications.requestExactAlarmPermissionsAsync();
 }
 
-export type HeldAlert = PendingAlert & { launchId?: number; title?: string; anchor?: Anchor };
+export type HeldAlert = PendingAlert & { launchId?: ReminderId; title?: string; anchor?: Anchor };
+
+/** The launch an alert is about: a number for one from the old schedule, and otherwise a UUID. */
+export function alertLaunchId(value: unknown): ReminderId | undefined {
+	return typeof value === "number" || isLaunchId(value) ? value : undefined;
+}
 
 export async function getPending(): Promise<HeldAlert[]> {
 	const requests = await Notifications.getAllScheduledNotificationsAsync();
@@ -80,7 +86,7 @@ export async function getPending(): Promise<HeldAlert[]> {
 		return {
 			identifier,
 			title: content.title ?? undefined,
-			launchId: typeof data.launchId === "number" ? data.launchId : undefined,
+			launchId: alertLaunchId(data.launchId),
 			fireAt: typeof data.fireAt === "number" ? data.fireAt : undefined,
 			signature: typeof data.signature === "string" ? data.signature : undefined,
 			anchor: typeof anchor?.time === "number" && anchor.kind ? (anchor as Anchor) : undefined,

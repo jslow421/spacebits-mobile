@@ -1,27 +1,35 @@
 import { Image } from "expo-image";
 import { Link } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useFeed } from "@/api/feed";
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
 import { formatDayAndTime, launchWhen } from "@/lib/format";
-import { isStale, launchesBefore, launchSubtitle, launchTitle, nextLaunch } from "@/lib/launches";
+import {
+	collectionTime,
+	launchesBefore,
+	launchSubtitle,
+	launchTitle,
+	liftoffTime,
+	nextLaunch,
+	statusLabel,
+} from "@/lib/launches";
 import type { Night } from "@/lib/night";
 import { rocketImage } from "@/lib/rocket-image";
 import { colors } from "@/theme";
 
 import { FeedContent } from "./feed-screen";
 import { ScheduleWarning } from "./schedule-warning";
+import { SpaceDevsLink } from "./space-devs-link";
 import { TonightSection, tonightStyles } from "./tonight-section";
 
-function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
+function LaunchRow({ launch }: { launch: Launch }) {
 	return (
 		// The anchor keeps the list underneath, as when a launch is opened from an alert.
 		<Link href={{ pathname: "/launches/[id]", params: { id: launch.id } }} withAnchor asChild>
 			<Pressable accessibilityRole="button" style={styles.row}>
-				<Image source={rocketImage(launch.vehicle?.name)} style={styles.thumbnail} contentFit="cover" />
+				<Image source={rocketImage(launch.vehicle)} style={styles.thumbnail} contentFit="cover" />
 				<View style={styles.rowText}>
 					<Text style={styles.title} numberOfLines={2}>
 						{launchTitle(launch)}
@@ -29,24 +37,32 @@ function LaunchRow({ launch, now }: { launch: Launch; now: number }) {
 					<Text style={styles.subtitle} numberOfLines={1}>
 						{launchSubtitle(launch)}
 					</Text>
-					<Text style={styles.when}>{launchWhen(launch, now)}</Text>
+					<Text style={styles.when}>{launchWhen(launch)}</Text>
+					{liftoffTime(launch) === undefined && <Text style={styles.subtitle}>{statusLabel(launch)}</Text>}
 				</View>
 			</Pressable>
 		</Link>
 	);
 }
 
-function Schedule({ launches, now, night }: { launches: Launch[]; now: number; night: Night }) {
+interface Props {
+	launches: Launch[];
+	updatedAt: string;
+	now: number;
+	night: Night;
+}
+
+function Schedule({ launches, updatedAt, now, night }: Props) {
 	const soon = launchesBefore(launches, night.end, now);
-	const current = launches.filter((launch) => !isStale(launch, now));
-	const later = soon.length ? undefined : nextLaunch(current, now);
+	const later = soon.length ? undefined : nextLaunch(launches, now);
 	const shown = later ? [later] : soon;
+	const updated = collectionTime(updatedAt);
 	return (
 		<>
 			{!soon.length && (
 				<Text style={tonightStyles.text}>
 					{later
-						? `No launch has a time set before ${formatDayAndTime(night.end)}. Next on the schedule:`
+						? `No launch has a confirmed time before ${formatDayAndTime(night.end)}. Next on the schedule:`
 						: "No upcoming launches are listed right now."}
 				</Text>
 			)}
@@ -54,19 +70,14 @@ function Schedule({ launches, now, night }: { launches: Launch[]; now: number; n
 				<View style={styles.list}>
 					{shown.map((launch, index) => (
 						<View key={launch.id} style={index > 0 && styles.divider}>
-							<LaunchRow launch={launch} now={now} />
+							<LaunchRow launch={launch} />
 						</View>
 					))}
 				</View>
 			)}
 			<Text style={tonightStyles.footnote}>
-				<Text
-					accessibilityRole="link"
-					style={tonightStyles.link}
-					onPress={() => void WebBrowser.openBrowserAsync("https://www.rocketlaunch.live")}
-				>
-					Data by RocketLaunch.Live
-				</Text>
+				{updated !== undefined && `Updated ${formatDayAndTime(updated)}. `}
+				<SpaceDevsLink />
 			</Text>
 		</>
 	);
@@ -78,10 +89,10 @@ export function TonightLaunches({ now, night }: { now: number; night: Night }) {
 	return (
 		<TonightSection title="Launches before morning" more={{ label: "All launches", href: "/launches" }}>
 			<FeedContent feed={launchesFeed} state={state} subject="launch schedule" compact>
-				{({ collected_at, launches: { result } }) => (
+				{({ updated_at, launches }) => (
 					<>
-						<ScheduleWarning collectedAt={collected_at} now={now} />
-						<Schedule launches={result} now={now} night={night} />
+						<ScheduleWarning updatedAt={updated_at} now={now} />
+						<Schedule launches={launches} updatedAt={updated_at} now={now} night={night} />
 					</>
 				)}
 			</FeedContent>

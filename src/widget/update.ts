@@ -6,7 +6,8 @@ import { launchesFeed } from "@/api/feeds";
 import { isScheduleOutdated } from "@/lib/launches";
 import { widgetProps, widgetTimeline } from "@/lib/widget";
 
-const storageKey = "spacebits.next-launch-widget";
+/** Versioned, so that the first run after an upgrade is due to replace what the older version wrote. */
+const storageKey = "spacebits.next-launch-widget.v2";
 /** How old the widget's schedule gets before the background task fetches for the widget's sake alone. */
 const refreshAfter = 60 * 60_000;
 
@@ -35,12 +36,12 @@ export async function updateWidget(): Promise<boolean> {
 	if (!widget || !data || !loadedAt || failed) return true;
 	// An out of date schedule doesn't replace what the widget has. It isn't recorded as a write either, so the
 	// background task stays due to fetch a newer one.
-	if (isScheduleOutdated(data.collected_at, Date.now())) return true;
+	if (isScheduleOutdated(data.updated_at, Date.now())) return true;
 	try {
-		const launches = data.launches.result;
+		const { launches, updated_at } = data;
 		// Only iOS can be told in advance what to show later.
-		if (Platform.OS === "ios") widget.updateTimeline(widgetTimeline(launches, Date.now()));
-		else widget.updateSnapshot(widgetProps(launches, Date.now()));
+		if (Platform.OS === "ios") widget.updateTimeline(widgetTimeline(launches, updated_at, Date.now()));
+		else widget.updateSnapshot(widgetProps(launches, updated_at, Date.now(), { isStamped: true }));
 		await AsyncStorage.setItem(storageKey, String(loadedAt));
 		return true;
 	} catch (error) {

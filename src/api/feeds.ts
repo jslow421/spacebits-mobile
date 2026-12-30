@@ -1,13 +1,26 @@
 import { isIssFeed, type IssFeed } from "@/lib/iss/feed";
+import { isLaunchesResponse } from "@/lib/launches";
+import { isLegacyLaunchesResponse } from "@/lib/legacy-launches";
 import { isWeatherFeed, type WeatherFeed } from "@/lib/space-weather";
 import { isDeepSpaceFeed, type DeepSpaceFeed } from "@/lib/voyager";
 
 import { createFeed } from "./feed";
-import type { LaunchesResponse, LaunchResultsResponse, NeoResponse, PeopleResponse } from "./models";
+import type {
+	LaunchesResponse,
+	LaunchResultsResponse,
+	LegacyLaunchesResponse,
+	NeoResponse,
+	PeopleResponse,
+} from "./models";
 
-export const launchesFeed = createFeed<LaunchesResponse>("/upcomingLaunches", (data) =>
-	Array.isArray(data?.launches?.result),
-);
+export const launchesFeed = createFeed<LaunchesResponse>("/upcoming-launches", isLaunchesResponse, {
+	detailFailures: true,
+});
+
+/** The old schedule, only loaded while reminders saved from it remain. */
+export const legacyLaunchesFeed = createFeed<LegacyLaunchesResponse>("/upcomingLaunches", isLegacyLaunchesResponse, {
+	detailFailures: true,
+});
 
 export const launchResultsFeed = createFeed<LaunchResultsResponse>(
 	"/launch-results",

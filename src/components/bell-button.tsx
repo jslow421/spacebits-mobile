@@ -2,8 +2,7 @@ import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 
 import type { Launch } from "@/api/models";
-import { hasPassed, launchTitle } from "@/lib/launches";
-import { launchAnchor } from "@/lib/reminders";
+import { isOver, launchTitle } from "@/lib/launches";
 import { remindersSupported } from "@/reminders/notifications";
 import { useReminders } from "@/reminders/store";
 import { toggleReminder } from "@/reminders/toggle";
@@ -15,16 +14,19 @@ interface Props {
 	style?: StyleProp<ViewStyle>;
 }
 
+/** Whether a launch's bell is on, and whether it has one to show at all. */
+export function useBell(launch: Launch, now: number) {
+	const isOn = useReminders().followed.some(({ id }) => id === launch.id);
+	// There's nothing to be reminded of once the time, or the whole of the date, has passed.
+	return { isOn, isShown: remindersSupported() && (isOn || !isOver(launch, now)) };
+}
+
 /**
  * Keep this beside a pressable row, not inside it: a screen reader can't reach a control nested in another.
  */
 export function BellButton({ launch, now, style }: Props) {
-	const isOn = useReminders().followed.some(({ id }) => id === launch.id);
-	// There's nothing to be reminded of once the time has passed. A window with no closing time counts as over
-	// a day after it opened.
-	const time = launchAnchor(launch)?.time;
-	const isOver = hasPassed(launch, now) || (time !== undefined && time <= now - 24 * 60 * 60_000);
-	if (!remindersSupported() || (!isOn && isOver)) return null;
+	const { isOn, isShown } = useBell(launch, now);
+	if (!isShown) return null;
 
 	return (
 		<Pressable

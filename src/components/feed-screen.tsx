@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Feed, FeedState } from "@/api/feed";
@@ -18,27 +18,50 @@ interface FeedContentProps<T> {
 	compact?: boolean;
 }
 
+/** Whether a feed that asked to be left alone for a while still is. Renders again when the time is up. */
+function useIsWaiting(retryAt: number | undefined): boolean {
+	const [over, setOver] = useState<number>();
+
+	useEffect(() => {
+		if (retryAt === undefined) return;
+		const timer = setTimeout(() => setOver(retryAt), Math.max(0, retryAt - Date.now()));
+		return () => clearTimeout(timer);
+	}, [retryAt]);
+
+	return retryAt !== undefined && over !== retryAt;
+}
+
+function failure(subject: string, hasData: boolean, problem: FeedState<unknown>["problem"]): string {
+	if (problem === "offline") {
+		return hasData
+			? `You appear to be offline. Showing the last update of the ${subject}.`
+			: `You appear to be offline, so the ${subject} can’t be loaded.`;
+	}
+	return hasData
+		? `Couldn’t refresh the ${subject}. Showing the last update.`
+		: `The ${subject} is unavailable right now.`;
+}
+
 /** A feed's content, with the loading and error states every feed needs. */
 export function FeedContent<T>({ feed, state, subject, children, compact }: FeedContentProps<T>) {
-	const { data, failed, isLoading } = state;
+	const { data, failed, isLoading, problem, retryAt } = state;
+	const isWaiting = useIsWaiting(retryAt);
 
 	return (
 		<>
 			{failed && (
 				<View style={styles.notice} accessibilityLiveRegion="polite">
-					<Text style={styles.noticeText}>
-						{data
-							? `Couldn’t refresh the ${subject}. Showing the last update.`
-							: `The ${subject} is unavailable right now.`}
-					</Text>
+					<Text style={styles.noticeText}>{failure(subject, data !== undefined, problem)}</Text>
 					<Pressable
 						accessibilityRole="button"
-						disabled={isLoading}
+						disabled={isLoading || isWaiting}
 						onPress={() => void feed.refresh()}
 						hitSlop={12}
-						style={({ pressed }) => (pressed || isLoading) && styles.dimmed}
+						style={({ pressed }) => (pressed || isLoading || isWaiting) && styles.dimmed}
 					>
-						<Text style={styles.retry}>{isLoading ? "Trying again…" : "Try again"}</Text>
+						<Text style={styles.retry}>
+							{isLoading ? "Trying again…" : isWaiting ? "Try again in a minute" : "Try again"}
+						</Text>
 					</Pressable>
 				</View>
 			)}

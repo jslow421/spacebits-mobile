@@ -3,23 +3,45 @@ import { router as appRouter } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import { Alert, Platform } from "react-native";
 
+import { launchesFeed } from "@/api/feeds";
 import { getReminderState, restartReminders } from "@/reminders/store";
 
-import { jsonResponse, makeLaunch } from "./helpers/fixtures";
+import {
+	confirmed,
+	jsonResponse,
+	makeLaunch,
+	makeLegacyLaunch,
+	precision,
+	schedule,
+	status,
+	uuid,
+} from "./helpers/fixtures";
 import * as notifications from "./helpers/notifications-mock";
 
 const { system } = notifications;
 const launches = [
-	makeLaunch({ id: 1, name: "Crew-12", t0: "2099-01-05T12:00Z" }),
-	makeLaunch({ id: 2, name: "Transporter-20", win_open: "2099-02-01T12:00Z" }),
-	makeLaunch({ id: 3, name: "Neutron", date_str: "Q3 2099" }),
+	makeLaunch({ id: uuid(1), name: "Crew-12", ...confirmed("2099-01-05T12:00:00Z") }),
+	makeLaunch({ id: uuid(2), name: "Transporter-20", ...confirmed("2099-02-01T12:00:00Z") }),
+	makeLaunch({
+		id: uuid(3),
+		name: "Neutron",
+		status: status.hold,
+		net: "2099-07-01T00:00:00Z",
+		net_precision: precision.day,
+	}),
 ];
+const oldCrew = makeLegacyLaunch({ id: 41, name: "Old Crew", t0: "2099-01-05T12:00:00Z" });
+let legacy = [oldCrew];
 
-const respondWith = (result: unknown[]) => {
-	globalThis.fetch = jest.fn(async () => jsonResponse({ launches: { result } }));
+const respondWith = (rows: unknown[]) => {
+	globalThis.fetch = jest.fn(async (url: RequestInfo | URL) =>
+		String(url).endsWith("/upcomingLaunches")
+			? jsonResponse({ launches: { result: legacy } })
+			: jsonResponse(schedule(rows)),
+	);
 };
 const bell = (name: string) => screen.getByRole("switch", { name: `Reminders for ${name}` });
-const tap = (launchId: number, date = 1) =>
+const tap = (launchId: string | number, date = 1) =>
 	({
 		actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
 		notification: {
@@ -34,6 +56,7 @@ beforeEach(async () => {
 	clock += 60 * 60_000;
 	jest.spyOn(Date, "now").mockImplementation(() => clock);
 	jest.spyOn(Alert, "alert").mockImplementation(() => {});
+	legacy = [oldCrew];
 	respondWith(launches);
 	restartReminders();
 	await AsyncStorage.clear();
@@ -77,8 +100,8 @@ describe("bells on the launches screen", () => {
 		expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 	});
 
-	it("has none for a window that opened over a day ago", async () => {
-		respondWith([makeLaunch({ id: 1, name: "Crew-12", win_open: "2020-01-01T00:00Z" })]);
+	it("has none once the time has passed", async () => {
+		respondWith([makeLaunch({ name: "Crew-12", ...confirmed("2020-01-01T00:00:00Z") })]);
 
 		await renderRouter("./src/app", { initialUrl: "/launches" });
 		await screen.findByText("Crew-12");
@@ -100,7 +123,7 @@ describe("bells on the launches screen", () => {
 
 describe("reminders on the launch screen", () => {
 	const open = async (id: number) => {
-		await renderRouter("./src/app", { initialUrl: `/launches/${id}` });
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(id)}` });
 		await screen.findByText("Share launch");
 	};
 	const turnOn = async (name: string) => {
@@ -119,20 +142,12 @@ describe("reminders on the launch screen", () => {
 		expect(screen.getByText(/^10 minutes before · .*Jan 5/)).toBeOnTheScreen();
 	});
 
-	it("counts to the window opening when there's no liftoff time", async () => {
-		await open(2);
-
-		await turnOn("Transporter-20");
-
-		expect(await screen.findByText("Alerts set before the launch window opens:")).toBeOnTheScreen();
-	});
-
-	it("says alerts wait for a time", async () => {
+	it("says alerts wait for a confirmed time while a launch is on hold", async () => {
 		await open(3);
 
 		await turnOn("Neutron");
 
-		expect(await screen.findByText(/^Alerts will be set once a time is announced/)).toBeOnTheScreen();
+		expect(await screen.findByText(/^This launch is on hold, so no alerts are set\./)).toBeOnTheScreen();
 		expect(system.held.size).toBe(0);
 	});
 
@@ -173,19 +188,20 @@ describe("reminders on the launch screen", () => {
 
 	it("still shows and stops a reminder for a launch that has left the feed", async () => {
 		await AsyncStorage.setItem(
-			"spacebits.launch-reminders",
+			"spacebits.launch-reminders.v2",
 			JSON.stringify([
 				{
-					id: 9,
+					id: uuid(9),
 					title: "Europa",
-					anchor: { time: Date.parse("2099-03-01T00:00Z"), kind: "liftoff" },
-					seenAt: 0,
+					// Later than everything listed, so the schedule says nothing about it.
+					anchor: { time: Date.parse("2099-09-01T00:00Z"), kind: "liftoff" },
+					seenAt: Date.now(),
 				},
 			]),
 		);
 		system.grant();
 
-		await renderRouter("./src/app", { initialUrl: "/launches/9" });
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(9)}` });
 
 		expect(await screen.findByText("Europa")).toBeOnTheScreen();
 		expect(await screen.findByText(/^24 hours before/)).toBeOnTheScreen();
@@ -199,19 +215,17 @@ describe("reminders on the launch screen", () => {
 });
 
 describe("followed launches that aren't in the feed", () => {
-	const save = (...entries: object[]) => AsyncStorage.setItem("spacebits.launch-reminders", JSON.stringify(entries));
+	const save = (...entries: object[]) =>
+		AsyncStorage.setItem("spacebits.launch-reminders.v2", JSON.stringify(entries));
 	const entry = (id: number, title: string, iso: string) => ({
-		id,
+		id: uuid(id),
 		title,
 		anchor: { time: Date.parse(iso), kind: "liftoff" },
 		seenAt: Date.now(),
 	});
 
 	it("are listed with what will happen, and can be turned off", async () => {
-		respondWith([
-			...launches,
-			makeLaunch({ id: 4, name: "Last", sort_date: String(Date.parse("2099-06-01T00:00Z") / 1000) }),
-		]);
+		respondWith([...launches, makeLaunch({ id: uuid(4), name: "Last", net: "2099-06-01T00:00:00Z" })]);
 		await save(entry(8, "Europa", "2099-03-01T00:00Z"), entry(9, "Titan", "2099-09-01T00:00Z"));
 		system.grant();
 
@@ -241,15 +255,15 @@ describe("followed launches that aren't in the feed", () => {
 
 		expect(await screen.findByText("Titan")).toBeOnTheScreen();
 		expect(screen.queryByText("Europa")).not.toBeOnTheScreen();
-		expect(getReminderState().followed.map(({ id }) => id)).toContain(8);
+		expect(getReminderState().followed.map(({ id }) => id)).toContain(uuid(8));
 	});
 
 	it("says on the launch screen that a moved launch has no alerts", async () => {
-		respondWith([makeLaunch({ id: 4, sort_date: String(Date.parse("2099-06-01T00:00Z") / 1000) })]);
+		respondWith([makeLaunch({ id: uuid(4), net: "2099-06-01T00:00:00Z" })]);
 		await save(entry(8, "Europa", "2099-03-01T00:00Z"));
 		system.grant();
 
-		await renderRouter("./src/app", { initialUrl: "/launches/8" });
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(8)}` });
 
 		expect(await screen.findByText(/^This launch was moved or pulled/)).toBeOnTheScreen();
 		expect(screen.queryByText(/before ·/)).not.toBeOnTheScreen();
@@ -262,9 +276,9 @@ describe("tapping an alert", () => {
 		const router = await renderRouter("./src/app", { initialUrl: "/people" });
 		await waitFor(() => expect(system.listeners.size).toBe(1));
 
-		await act(() => system.listeners.forEach((listener) => listener(tap(2))));
+		await act(() => system.listeners.forEach((listener) => listener(tap(uuid(2)))));
 
-		expect(router.getPathname()).toBe("/launches/2");
+		expect(router.getPathname()).toBe(`/launches/${uuid(2)}`);
 		expect(notifications.clearLastNotificationResponse).toHaveBeenCalled();
 		// The schedule is underneath, so there's a way back to it.
 		await act(() => appRouter.back());
@@ -272,10 +286,10 @@ describe("tapping an alert", () => {
 	});
 
 	it("opens the launch from a cold start, and only that once", async () => {
-		system.lastResponse = tap(1, 2);
+		system.lastResponse = tap(uuid(1), 2);
 
 		const first = await renderRouter("./src/app", { initialUrl: "/" });
-		await waitFor(() => expect(first.getPathname()).toBe("/launches/1"));
+		await waitFor(() => expect(first.getPathname()).toBe(`/launches/${uuid(1)}`));
 		expect(system.lastResponse).toBeNull();
 		await first.unmount();
 
@@ -290,5 +304,155 @@ describe("tapping an alert", () => {
 		const behavior = await system.handler!.handleNotification({} as never);
 
 		expect(behavior).toMatchObject({ shouldShowBanner: true, shouldPlaySound: true });
+	});
+});
+
+describe("reminders from the old schedule", () => {
+	const save = () =>
+		AsyncStorage.setItem(
+			"spacebits.launch-reminders",
+			JSON.stringify([
+				{
+					id: 41,
+					title: "Old Crew",
+					anchor: { time: Date.parse("2099-01-05T12:00:00Z"), kind: "liftoff" },
+					seenAt: Date.now(),
+				},
+			]),
+		);
+	const heldIds = () => [...system.held.keys()].sort();
+	const alertIds = (id: number | string) => ["10m", "1h", "24h"].map((offset) => `launch-reminder:${id}:${offset}`);
+	/** Presses the button that goes ahead in the last alert shown. */
+	const answer = async (text: string) => {
+		const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!;
+		await act(async () => buttons.find((button) => button.text === text)!.onPress!());
+	};
+
+	beforeEach(async () => {
+		await save();
+		system.grant();
+	});
+
+	it("are listed apart, with what they're still set to do", async () => {
+		await renderRouter("./src/app", { initialUrl: "/launches" });
+
+		expect(await screen.findByText("Reminders from the old schedule")).toBeOnTheScreen();
+		expect(await screen.findByText(/^Liftoff was last listed for .*3 alerts are still set\.$/)).toBeOnTheScreen();
+		expect(bell("Crew-12")).not.toBeChecked();
+
+		await fireEvent.press(screen.getByRole("button", { name: "Turn off reminders for Old Crew" }));
+
+		await waitFor(() => expect(screen.queryByText("Reminders from the old schedule")).not.toBeOnTheScreen());
+		await waitFor(() => expect(system.held.size).toBe(0));
+	});
+
+	it("can be turned off while the new schedule can't be loaded", async () => {
+		await launchesFeed.refresh();
+		jest.spyOn(console, "warn").mockImplementation(() => {});
+		globalThis.fetch = jest.fn(async () => {
+			throw new Error("offline");
+		});
+
+		await renderRouter("./src/app", { initialUrl: "/launches" });
+		await fireEvent.press(await screen.findByRole("button", { name: "Turn off reminders for Old Crew" }));
+
+		await waitFor(() => expect(getReminderState().legacy).toEqual([]));
+	});
+
+	it("opens its own screen from an old alert, and moves to the launch the person picks", async () => {
+		system.lastResponse = tap(41, 3);
+
+		const router = await renderRouter("./src/app", { initialUrl: "/" });
+
+		expect(await screen.findByText("This reminder was saved from the old launch schedule.")).toBeOnTheScreen();
+		expect(router.getPathname()).toBe("/launches/41");
+		await fireEvent.press(await screen.findByRole("button", { name: "Replace with Transporter-20" }));
+		expect(getReminderState().legacy).toHaveLength(1);
+
+		await answer("Replace");
+
+		await waitFor(() => expect(heldIds()).toEqual(alertIds(uuid(2))));
+		expect(getReminderState().legacy).toEqual([]);
+		expect(router.getPathname()).toBe(`/launches/${uuid(2)}`);
+		expect(bell("Transporter-20")).toBeChecked();
+		expect(screen.queryByText("This link has expired")).not.toBeOnTheScreen();
+	});
+
+	it("says that it was turned off from its own screen", async () => {
+		const router = await renderRouter("./src/app", { initialUrl: "/launches/41" });
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Turn off reminders for Old Crew" }));
+
+		expect(await screen.findByText("Reminder turned off")).toBeOnTheScreen();
+		expect(screen.getByText("Alerts for “Old Crew” are off.")).toBeOnTheScreen();
+		expect(screen.queryByText("This link has expired")).not.toBeOnTheScreen();
+		expect(router.getPathname()).toBe("/launches/41");
+		await waitFor(() => expect(system.held.size).toBe(0));
+	});
+
+	it("can be replaced from a launch's screen", async () => {
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(1)}` });
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Replace “Old Crew”" }));
+		await answer("Replace");
+
+		await waitFor(() => expect(heldIds()).toEqual(alertIds(uuid(1))));
+		expect(bell("Crew-12")).toBeChecked();
+		expect(screen.queryByText("Old reminders")).not.toBeOnTheScreen();
+	});
+
+	it("warns that there will be no alerts when the replacement has no confirmed time", async () => {
+		await renderRouter("./src/app", { initialUrl: `/launches/${uuid(3)}` });
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Replace “Old Crew”" }));
+
+		expect(Alert.alert).toHaveBeenLastCalledWith(
+			"Replace this reminder?",
+			expect.stringContaining("no confirmed time yet"),
+			expect.any(Array),
+		);
+		expect(getReminderState().legacy).toHaveLength(1);
+	});
+
+	it("makes a bell press ask first", async () => {
+		await renderRouter("./src/app", { initialUrl: "/launches" });
+		await screen.findByText("Reminders from the old schedule");
+
+		await fireEvent.press(bell("Crew-12"));
+
+		await waitFor(() =>
+			expect(Alert.alert).toHaveBeenCalledWith(
+				"Is this one of your old reminders?",
+				expect.any(String),
+				expect.any(Array),
+			),
+		);
+		expect(bell("Crew-12")).not.toBeChecked();
+	});
+
+	it("doesn't make a bell press ask once their times have passed", async () => {
+		await AsyncStorage.setItem(
+			"spacebits.launch-reminders",
+			JSON.stringify([
+				{
+					id: 41,
+					title: "Old Crew",
+					anchor: { time: clock - 60_000, kind: "liftoff" },
+					seenAt: clock,
+				},
+			]),
+		);
+		legacy = [];
+		await renderRouter("./src/app", { initialUrl: "/launches" });
+		await screen.findByText("Reminders from the old schedule");
+
+		await fireEvent.press(bell("Crew-12"));
+
+		await waitFor(() => expect(bell("Crew-12")).toBeChecked());
+		expect(Alert.alert).not.toHaveBeenCalledWith(
+			"Is this one of your old reminders?",
+			expect.any(String),
+			expect.any(Array),
+		);
 	});
 });

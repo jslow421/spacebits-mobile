@@ -5,16 +5,17 @@ import { collectionTime, isScheduleOutdated } from "@/lib/launches";
 import { colors } from "@/theme";
 
 interface Props {
-	collectedAt: string | undefined;
+	updatedAt: string;
 	now: number;
 }
 
 /** Says how old the schedule on screen is, once that's old enough to matter. */
-export function ScheduleWarning({ collectedAt, now }: Props) {
-	if (!isScheduleOutdated(collectedAt, now)) return null;
+export function ScheduleWarning({ updatedAt, now }: Props) {
+	const collected = collectionTime(updatedAt);
+	if (collected === undefined || !isScheduleOutdated(updatedAt, now)) return null;
 	return (
 		<Text style={styles.warning} accessibilityLiveRegion="polite">
-			Last updated {formatAge(now - collectionTime(collectedAt)!)}. Launch times may have changed.
+			Last updated {formatAge(now - collected)}. Launch times may have changed.
 		</Text>
 	);
 }
