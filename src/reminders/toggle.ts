@@ -3,6 +3,7 @@ import { Alert, Linking } from "react-native";
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
 import { syncPassAlerts } from "@/iss/store";
+import { isScheduleOutdated } from "@/lib/launches";
 import { syncPing } from "@/voyager/store";
 
 import { askForPermission, hasExactTiming, isChannelOff, requestExactTiming } from "./notifications";
@@ -70,16 +71,21 @@ async function loadOrRecover(): Promise<boolean> {
 	}
 }
 
-function explainLateAlerts() {
+const outdatedNote = "The launch schedule may be out of date, so this reminder uses the last known time.";
+
+function explainOutdated() {
+	Alert.alert("Schedule may be out of date", `Your reminder is on. ${outdatedNote}`);
+}
+
+/** Says both things at once when the schedule is out of date too, rather than one alert on top of another. */
+function explainLateAlerts(isOutdated: boolean) {
 	offeredExactTiming = true;
-	Alert.alert(
-		"Alerts may arrive late",
-		"Android isn’t letting SpaceBits set exact alarms. Your reminder is on, but alerts may arrive after their time.",
-		[
-			{ text: "Not now", style: "cancel" },
-			{ text: "Allow exact timing", onPress: () => void allowExactTiming() },
-		],
-	);
+	const late =
+		"Android isn’t letting SpaceBits set exact alarms. Your reminder is on, but alerts may arrive after their time.";
+	Alert.alert("Alerts may arrive late", isOutdated ? `${late}\n\n${outdatedNote}` : late, [
+		{ text: "Not now", style: "cancel" },
+		{ text: "Allow exact timing", onPress: () => void allowExactTiming() },
+	]);
 }
 
 /** Turns a launch's bell on or off, asking for permission the first time one is turned on. */
@@ -94,7 +100,10 @@ export async function toggleReminder(launch: Launch) {
 			await turnOffReminder(launch.id);
 			return;
 		}
-		const seenAt = launchesFeed.getState().loadedAt ?? Date.now();
+		const { data, loadedAt } = launchesFeed.getState();
+		const seenAt = loadedAt ?? Date.now();
+		// Judged with the launch that was pressed, before a permission prompt gives the feed time to change.
+		const isOutdated = isScheduleOutdated(data?.collected_at, Date.now());
 		if (!(await askForPermission())) {
 			explainBlocked(
 				"Notifications are off",
@@ -110,7 +119,8 @@ export async function toggleReminder(launch: Launch) {
 			return;
 		}
 		if (!(await followLaunch(launch, seenAt))) explainUnsaved();
-		if (!offeredExactTiming && !(await hasExactTiming())) explainLateAlerts();
+		if (!offeredExactTiming && !(await hasExactTiming())) explainLateAlerts(isOutdated);
+		else if (isOutdated) explainOutdated();
 	} catch (error) {
 		explainFailure(error);
 	} finally {

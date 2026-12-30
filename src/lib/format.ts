@@ -29,6 +29,12 @@ export const formatDate = (timestamp: number) =>
 export const formatUtc = (timestamp: number) => `${utc.format(timestamp)} UTC`;
 export const formatWhole = (value: number) => wholeNumber.format(value);
 
+/** How long ago something was, roughly: in whole hours, or in days from two days on. For two hours or more. */
+export function formatAge(age: number): string {
+	const hours = Math.floor(age / 3_600_000);
+	return hours < 48 ? `${hours} hours ago` : `${formatWhole(Math.floor(hours / 24))} days ago`;
+}
+
 export function launchDay(launch: Launch): string {
 	const timestamp = parseTime(launch.t0) ?? windowOpening(launch);
 	return timestamp === undefined

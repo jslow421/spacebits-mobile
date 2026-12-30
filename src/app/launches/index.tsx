@@ -10,6 +10,7 @@ import { BellButton } from "@/components/bell-button";
 import { CountdownTimer } from "@/components/countdown";
 import { FeedScreen } from "@/components/feed-screen";
 import { ResultsLink } from "@/components/results-link";
+import { ScheduleWarning } from "@/components/schedule-warning";
 import { UnlistedReminders } from "@/components/unlisted-reminders";
 import { useNow } from "@/components/use-now";
 import { launchDay, launchTime, launchWhen } from "@/lib/format";
@@ -77,11 +78,12 @@ export default function LaunchesScreen() {
 
 	return (
 		<FeedScreen feed={launchesFeed} state={state} subject="launch schedule">
-			{({ launches: { result: launches } }) => {
+			{({ collected_at, launches: { result: launches } }) => {
 				const next = nextLaunch(launches, now);
 				const rest = launches.filter((launch) => launch !== next);
 				return (
 					<>
+						<ScheduleWarning collectedAt={collected_at} now={now} />
 						{!launches.length && <Text style={styles.subtitle}>No launches are scheduled right now.</Text>}
 						{next && <NextLaunch launch={next} now={now} />}
 						{rest.length > 0 && (

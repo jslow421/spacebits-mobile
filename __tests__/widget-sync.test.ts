@@ -31,6 +31,12 @@ function serve(status = 200) {
 	globalThis.fetch = jest.fn(async () => jsonResponse({ launches: { result: [crew] } }, status));
 }
 
+/** As the backend answers when it last collected the schedule `age` ago. */
+function serveCollected(age: number) {
+	const collected_at = new Date(clock - age).toISOString();
+	globalThis.fetch = jest.fn(async () => jsonResponse({ collected_at, launches: { result: [crew] } }));
+}
+
 beforeEach(async () => {
 	clock += 24 * hour;
 	mockInstalled = true;
@@ -71,6 +77,25 @@ describe("in the app", () => {
 
 		expect(mockWidget.updateTimeline).toHaveBeenCalledTimes(2);
 		expect(mockWidget.updateSnapshot).not.toHaveBeenCalled();
+	});
+
+	it("leaves the widget as it is while the schedule is out of date", async () => {
+		const unwatch = watchWidgetFeed();
+		await settle();
+		mockWidget.updateTimeline.mockClear();
+
+		serveCollected(3 * hour);
+		await launchesFeed.refresh();
+		await settle();
+		expect(mockWidget.updateTimeline).not.toHaveBeenCalled();
+
+		clock += 1000;
+		serveCollected(0);
+		await launchesFeed.refresh();
+		await settle();
+		unwatch();
+
+		expect(mockWidget.updateTimeline).toHaveBeenCalledTimes(1);
 	});
 
 	it("redraws the widget on start, before there's any data", () => {
@@ -158,6 +183,19 @@ describe("in the background", () => {
 
 		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
 		expect(mockWidget.updateTimeline).not.toHaveBeenCalled();
+	});
+
+	it("keeps fetching, without failing, until the schedule is fresh enough to write", async () => {
+		serveCollected(3 * hour);
+
+		expect(await refreshInBackground()).toBe(Success);
+		expect(await refreshInBackground()).toBe(Success);
+		expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+		expect(mockWidget.updateTimeline).not.toHaveBeenCalled();
+
+		serveCollected(0);
+		expect(await refreshInBackground()).toBe(Success);
+		expect(mockWidget.updateTimeline).toHaveBeenCalledTimes(1);
 	});
 
 	it("reports a write that fails", async () => {

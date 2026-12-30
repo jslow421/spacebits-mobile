@@ -32,6 +32,12 @@ const fail = async () => {
 	});
 	await launchesFeed.refresh();
 };
+/** A response that arrives now, from a schedule the backend collected `age` ago. */
+const loadCollected = async (age: number, ...result: unknown[]) => {
+	const collected_at = new Date(clock - age).toISOString();
+	globalThis.fetch = jest.fn(async () => jsonResponse({ collected_at, launches: { result } }));
+	await launchesFeed.refresh();
+};
 /** A launch that only shows how far the schedule reaches. */
 const listing = (iso: string) => makeLaunch({ id: 2, sort_date: String(Date.parse(iso) / 1000) });
 const scheduled = () =>
@@ -213,6 +219,107 @@ describe("reconciling", () => {
 		expect(getReminderState().followed).toEqual([]);
 		expect(JSON.parse((await AsyncStorage.getItem("spacebits.launch-reminders"))!)).toEqual([]);
 		clock = Date.parse("2098-07-01T00:00Z");
+	});
+});
+
+describe("an out of date schedule", () => {
+	const hour = 60 * 60_000;
+	const slipped = { ...crew, t0: "2099-01-12T08:00Z" };
+
+	async function expectUntouched() {
+		expect(scheduled()).toEqual(alertsBefore(t0));
+		expect(notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+		expect(getReminderState().followed).toMatchObject([{ id: 1, anchor: { time: Date.parse(t0) } }]);
+		expect(getReminderState().followed[0].moved).toBeUndefined();
+	}
+
+	beforeEach(async () => {
+		await followCrew();
+		notifications.cancelScheduledNotificationAsync.mockClear();
+		clock += 1000;
+	});
+
+	it.each([
+		["a new time", [slipped]],
+		["no time", [{ ...crew, t0: null }]],
+		["the launch gone", [listing("2099-02-01T00:00Z")]],
+	])("changes nothing, even with %s", async (_, result) => {
+		await loadCollected(3 * hour, ...result);
+		await syncReminders();
+
+		await expectUntouched();
+	});
+
+	it("is corrected by the next fresh response", async () => {
+		const unwatch = watchLaunchFeed();
+		await loadCollected(3 * hour, listing("2099-02-01T00:00Z"));
+		await syncReminders();
+		clock += 1000;
+
+		await loadCollected(0, slipped);
+		await syncReminders();
+		unwatch();
+
+		expect(scheduled()).toEqual(alertsBefore(slipped.t0));
+	});
+
+	it("is judged when it's used, not when it arrived", async () => {
+		await loadCollected(2 * hour - 60_000, slipped);
+		clock += 2 * 60_000;
+
+		await syncReminders();
+
+		await expectUntouched();
+	});
+
+	it("is left alone by the background task", async () => {
+		const collected_at = new Date(clock - 3 * hour).toISOString();
+		globalThis.fetch = jest.fn(async () => jsonResponse({ collected_at, launches: { result: [slipped] } }));
+
+		expect(await refreshInBackground()).toBe(BackgroundTask.BackgroundTaskResult.Success);
+
+		await expectUntouched();
+	});
+
+	it("forgets nothing", async () => {
+		clock = Date.parse(t0) + 29 * day;
+		await loadCollected(3 * hour);
+		await syncReminders();
+
+		expect(getReminderState().followed).toHaveLength(1);
+		clock = Date.parse("2098-07-01T00:00Z");
+	});
+});
+
+describe("turning a bell on from an out of date schedule", () => {
+	const hour = 60 * 60_000;
+
+	beforeEach(async () => {
+		jest.spyOn(Alert, "alert").mockImplementation(() => {});
+		await loadCollected(3 * hour, crew);
+	});
+
+	it("sets the reminder, and says it may be out of date", async () => {
+		await toggleReminder(crew);
+		await syncReminders();
+
+		expect(scheduled()).toEqual(alertsBefore(t0));
+		expect(Alert.alert).toHaveBeenCalledTimes(1);
+		expect(Alert.alert).toHaveBeenCalledWith(
+			"Schedule may be out of date",
+			expect.stringContaining("last known time"),
+		);
+	});
+
+	it("says nothing when turning the bell off again", async () => {
+		await toggleReminder(crew);
+		jest.mocked(Alert.alert).mockClear();
+
+		await toggleReminder(crew);
+		await syncReminders();
+
+		expect(system.held.size).toBe(0);
+		expect(Alert.alert).not.toHaveBeenCalled();
 	});
 });
 

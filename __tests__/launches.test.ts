@@ -10,6 +10,7 @@ import {
 	parseTime,
 	launchesBefore,
 	isStale,
+	isScheduleOutdated,
 } from "@/lib/launches";
 
 import { makeLaunch } from "./helpers/fixtures";
@@ -26,6 +27,27 @@ describe("parseTime", () => {
 	it.each([null, undefined, "", "2027-01-01", "2027-01-01T00:00:00", "Q1 2027", "2027-13-01T00:00Z"])(
 		"rejects %p",
 		(value) => expect(parseTime(value)).toBeUndefined(),
+	);
+});
+
+describe("isScheduleOutdated", () => {
+	const hour = 60 * 60_000;
+
+	it("is true only once the schedule was collected more than two hours ago", () => {
+		const collectedAt = "2027-01-01T00:00:00Z";
+
+		expect(isScheduleOutdated(collectedAt, now)).toBe(false);
+		expect(isScheduleOutdated(collectedAt, now + 2 * hour)).toBe(false);
+		expect(isScheduleOutdated(collectedAt, now + 2 * hour + 1)).toBe(true);
+	});
+
+	it("reads long fractions of a second", () => {
+		expect(isScheduleOutdated("2027-01-01T00:00:00.123456789Z", now + 3 * hour)).toBe(true);
+	});
+
+	it.each([undefined, "", "yesterday", "2027-01-01", "2027-01-01T00:00:00", null, 1_700_000_000])(
+		"takes a schedule as it is when collected_at is %p",
+		(value) => expect(isScheduleOutdated(value as string, now + 30 * 24 * hour)).toBe(false),
 	);
 });
 

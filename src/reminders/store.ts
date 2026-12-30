@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 
 import { launchesFeed } from "@/api/feeds";
 import type { Launch } from "@/api/models";
+import { isScheduleOutdated } from "@/lib/launches";
 import {
 	follow,
 	offsetOf,
@@ -161,8 +162,9 @@ async function reconcile() {
 	const { data, loadedAt, failed } = launchesFeed.getState();
 	const now = Date.now();
 	// Only a response that has just arrived may move, cancel or forget anything. At start up and on resume
-	// this runs before the refresh, when what is in memory, if anything, can be days old.
-	if (data && loadedAt && !failed && now - loadedAt < recentFor) {
+	// this runs before the refresh, when what is in memory, if anything, can be days old. A response can also
+	// arrive just now with a schedule that the backend hasn't managed to collect in hours.
+	if (data && loadedAt && !failed && now - loadedAt < recentFor && !isScheduleOutdated(data.collected_at, now)) {
 		const followed = updateFollowed(state.followed, data.launches.result, loadedAt);
 		update({ followed: pruneFollowed(followed, now) });
 	}

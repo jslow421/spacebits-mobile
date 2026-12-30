@@ -7,6 +7,23 @@ export function parseTime(value: string | null | undefined): number | undefined 
 	return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
+/** The backend collects the schedule every 15 minutes, so a copy this old has missed several turns. */
+const outdatedAfter = 2 * 60 * 60_000;
+
+/** When the backend fetched the schedule, if it says. Not every engine parses long fractions of a second. */
+export function collectionTime(collectedAt: string | undefined): number | undefined {
+	return typeof collectedAt === "string" ? parseTime(collectedAt.replace(/\.\d+/, "")) : undefined;
+}
+
+/**
+ * Whether the schedule was collected too long ago to act on. A cached copy ages too, so ask at the time of use.
+ * One that doesn't say when it was collected is taken as it is.
+ */
+export function isScheduleOutdated(collectedAt: string | undefined, now: number): boolean {
+	const collected = collectionTime(collectedAt);
+	return collected !== undefined && now - collected > outdatedAfter;
+}
+
 /** When the launch window opens, for a launch that has no exact liftoff time yet. */
 export function windowOpening(launch: Launch): number | undefined {
 	return parseTime(launch.t0) === undefined ? parseTime(launch.win_open) : undefined;

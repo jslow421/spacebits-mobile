@@ -36,6 +36,14 @@ Each part loads and fails on its own, and a pull reloads all of them (on the web
 
 “Launch results” on the Launches tab lists up to 20 recent launches and how each one went, from `/launch-results`. Outcomes are collected hourly. The screen shows when that last happened, and warns once it was more than three hours ago. The ids differ from the schedule's, so a launch there isn't matched to its result.
 
+## Out of date schedule
+
+`/upcomingLaunches` can say when the backend last fetched the schedule, in `collected_at`. More than two hours on, the app treats that schedule as out of date, whether it has just arrived or has been sitting on a phone with no signal. A response without the field is never treated that way.
+
+- The launches list, each launch and the Tonight tab say how old it is. The launches stay listed.
+- It doesn't move or cancel alerts that are already set, or forget a followed launch. Turning a bell on still works, from the last known time, and says so.
+- The widget keeps what it has until a newer schedule arrives.
+
 ## Launch reminders
 
 Each launch has a bell. Turning it on sets alerts 24 hours, 1 hour and 10 minutes before liftoff. When there's no exact liftoff time yet, they count back from the opening of the launch window, and say so. They are local notifications: there is no push server and no account. The app asks for permission the first time a bell is turned on.
